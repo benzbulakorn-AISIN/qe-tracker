@@ -1,6 +1,6 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v180-shell-1";
+var CACHE = "qe-elec-tracker-v181-shell-1";
 var SHELL = [
   "./",
   "./index.html",
@@ -30,7 +30,7 @@ var SHELL = [
   "./mywork-ux-v178.js",
   "./meeting-ux-v165.js",
   "./checklist-ux-v168.js",
-  "./mainjobs-ux-v180.js",
+  "./mainjobs-ux-v181.js",
 ];
 self.addEventListener("install", function (event) {
   event.waitUntil(caches.open(CACHE).then(function (cache) { return cache.addAll(SHELL); }));
