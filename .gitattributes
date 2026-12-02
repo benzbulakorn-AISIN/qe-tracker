@@ -1,0 +1,3 @@
+# QE Tracker: keep every file byte-for-byte as committed (LF).
+# Required so the SRI sha384 hashes in index.html match on Windows checkouts and on GitHub Pages.
+* -text
