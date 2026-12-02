@@ -67,3 +67,9 @@
 #viewTracker.tk-on .tools.qe126-tb{gap:6px!important;margin-bottom:8px!important;}
 /* C: table headers in normal case (Countermeasure, not COUNTERMEASURE) */
 #viewTracker thead th{text-transform:none!important;letter-spacing:normal!important;}
+
+/* 7) Calm background — Round 4 (approved 2-Dec-2026) --------------------- */
+/* Galaxy stars stay as a static pattern; the cruising rocket is hidden.
+   Removes 18 never-ending animations (less distraction, less CPU). Mascot untouched. */
+.qe89-star{animation:none!important;}
+.qe89-rocket{display:none!important;animation:none!important;}
