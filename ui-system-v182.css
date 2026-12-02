@@ -56,3 +56,14 @@
 #viewMeet .mg-src,#viewMeet .mg-bad{font-size:var(--qe-fs-dense)!important;}
 #viewHoshin td.ow,#viewHoshin td.ln,#viewHoshin .hs-ngc,#viewHoshin th.hsx-th,
 #viewHoshin .hs-badge,#viewHoshin small{font-size:var(--qe-fs-dense)!important;}
+
+/* 6) Tracker — Round 2 (approved 2-Dec-2026) ----------------------------- */
+/* A: one primary add button. The legacy "＋ เพิ่มงานใหม่" row (#uxAddBtn) no longer opens the
+      v177 form, so its row is hidden; #tkAdd "＋ เพิ่มงาน" stays. Element/ID kept in the DOM. */
+#viewTracker.tk-on #qe98AddSlot{display:none!important;}
+/* B: tighter spacing above the table (1366×768: table starts ~365px instead of 434px) */
+#viewTracker.tk-on .tk-bar{margin-bottom:10px!important;}
+#viewTracker.tk-on .tk-fb{padding:8px 12px!important;gap:4px!important;margin-bottom:8px!important;}
+#viewTracker.tk-on .tools.qe126-tb{gap:6px!important;margin-bottom:8px!important;}
+/* C: table headers in normal case (Countermeasure, not COUNTERMEASURE) */
+#viewTracker thead th{text-transform:none!important;letter-spacing:normal!important;}
