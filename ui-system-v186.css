@@ -1,0 +1,136 @@
+/*! QE Elec. Daily Job Tracker — ui-system-v186.css (v185 + voice button for QE AI)
+ *  CSS only. No IDs, handlers, data keys, Supabase or localStorage changes.
+ *  Loaded after sidebar-v118.css. Remove the <link> line in index.html to roll back.
+ *  1) Design tokens (foundation for later rounds)
+ *  2) Visible keyboard focus everywhere
+ *  3) Tracker table scrolls inside its box below 1200px (no page-wide sideways scroll at 768px)
+ *  4) Minimum hit size: Main QE Jobs sub-tabs / ✎, Meeting attendee chips / row icons
+ *  5) Minimum readable text: sidebar labels, Main QE Jobs badges, Meeting meta, Hoshin dense table
+ */
+
+/* 1) Tokens ------------------------------------------------------------ */
+:root{
+  --qe-danger:#b91c1c;  --qe-danger-bg:#fef2f2;   /* เกินกำหนด / เร่งด่วน */
+  --qe-warn:#b45309;    --qe-warn-bg:#fffbeb;     /* ใกล้ครบกำหนด */
+  --qe-ok:#15803d;      --qe-ok-bg:#f0fdf4;       /* เสร็จ / ปกติ */
+  --qe-nav:#4f46e5;     --qe-nav-bg:#eef2ff;      /* Navigation / หมวดงาน */
+  --qe-focus:#2563eb;   --qe-focus-on-dark:#93c5fd;
+  --qe-fs-body:13px;    --qe-fs-min:12px;  --qe-fs-dense:11px;
+  --qe-hit:32px;        --qe-hit-dense:28px;
+  --qe-r-sm:8px;        --qe-r:10px;       --qe-r-lg:14px;
+  --qe-s1:4px; --qe-s2:8px; --qe-s3:12px; --qe-s4:16px; --qe-s5:24px;
+}
+
+/* 2) Keyboard focus ---------------------------------------------------- */
+:where(button,a[href],[role="button"],[role="tab"],input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible{
+  outline:2px solid var(--qe-focus)!important;
+  outline-offset:2px!important;
+}
+:where(.qe105-it,.qe105-tl,.qe105-user,.qe105-col,.nv-tb):focus-visible{
+  outline-color:var(--qe-focus-on-dark)!important;
+}
+
+/* 3) Tracker table: horizontal scroll stays inside the table box ------- */
+@media (max-width:1199.98px){
+  #viewTracker .tw{overflow-x:auto!important;-webkit-overflow-scrolling:touch;}
+}
+/* ≤900px the Tracker already renders rows as cards: let cards fit the screen width */
+@media (max-width:900px){
+  #viewTracker .tw table{min-width:0!important;width:100%!important;}
+}
+
+/* 4) Hit targets -------------------------------------------------------- */
+#viewMainJobs .ot-chip{min-height:var(--qe-hit)!important;line-height:1.2!important;}
+#viewMainJobs .mje-ic{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  min-width:var(--qe-hit-dense)!important;min-height:var(--qe-hit-dense)!important;
+}
+#viewMeet .mg-ch{min-height:30px!important;font-size:var(--qe-fs-min)!important;}
+#viewMeet .m162-ac button,#viewMeet .m162-edit{min-width:30px!important;min-height:30px!important;}
+#viewMeet .m162-tlh button{min-height:30px!important;}
+
+/* 5) Readable text floors ----------------------------------------------- */
+.qe105-gl{font-size:11.5px!important;}
+.qe105-bd{font-size:11.5px!important;}
+#viewMainJobs small{font-size:var(--qe-fs-dense)!important;}
+#viewMeet .mg-src,#viewMeet .mg-bad{font-size:var(--qe-fs-dense)!important;}
+#viewHoshin td.ow,#viewHoshin td.ln,#viewHoshin .hs-ngc,#viewHoshin th.hsx-th,
+#viewHoshin .hs-badge,#viewHoshin small{font-size:var(--qe-fs-dense)!important;}
+
+/* 6) Tracker — Round 2 (approved 2-Dec-2026) ----------------------------- */
+/* A: one primary add button. The legacy "＋ เพิ่มงานใหม่" row (#uxAddBtn) no longer opens the
+      v177 form, so its row is hidden; #tkAdd "＋ เพิ่มงาน" stays. Element/ID kept in the DOM. */
+#viewTracker.tk-on #qe98AddSlot{display:none!important;}
+/* B: tighter spacing above the table (1366×768: table starts ~365px instead of 434px) */
+#viewTracker.tk-on .tk-bar{margin-bottom:10px!important;}
+#viewTracker.tk-on .tk-fb{padding:8px 12px!important;gap:4px!important;margin-bottom:8px!important;}
+#viewTracker.tk-on .tools.qe126-tb{gap:6px!important;margin-bottom:8px!important;}
+/* C: table headers in normal case (Countermeasure, not COUNTERMEASURE) */
+#viewTracker thead th{text-transform:none!important;letter-spacing:normal!important;}
+
+/* 7) Calm background — Round 4 (approved 2-Dec-2026) --------------------- */
+/* Galaxy stars stay as a static pattern; the cruising rocket is hidden.
+   Removes 18 never-ending animations (less distraction, less CPU). Mascot untouched. */
+.qe89-star{animation:none!important;}
+.qe89-rocket{display:none!important;animation:none!important;}
+
+/* 8) "Sky" theme — v183 (approved 2-Dec-2026) ------------------------------------
+   Light blue page that matches the navy sidebar (#0d2150 → #143277).
+   Active only when theme-sky-v183.js adds body.qe-sky on top of Holo.
+   White cards, status colors (red/orange/green), buttons and sidebar are unchanged.
+   Holo / Calm / Neo / Ember / Classic look exactly as before. */
+html body.neo.holo.qe-sky{
+  --bg:#edf3fb!important;
+  --line:#c6d5ea!important;
+  --txt:#0f1f3d!important;
+  --mut:#4a5b78!important;
+  --th:rgba(20,50,119,.06)!important;
+  --soft:rgba(20,50,119,.05)!important;
+  background-color:#edf3fb!important;
+  background-image:
+    radial-gradient(900px 540px at 8% -8%, rgba(96,165,250,.22), transparent 60%),
+    radial-gradient(880px 560px at 98% 2%, rgba(56,189,248,.16), transparent 60%),
+    radial-gradient(760px 520px at 55% 110%, rgba(20,50,119,.10), transparent 60%),
+    linear-gradient(180deg,#f4f8fd 0%,#e9f1fb 100%)!important;
+  background-attachment:fixed!important;
+}
+
+/* 9) Readability & contrast — v184 (approved 2-Dec-2026, audit items 1, 2, 5, 6) ----------
+   WCAG 2.2 AA text contrast ≥ 4.5:1. CSS only; no buttons added or removed. */
+/* 2: Tracker "PCR" category badge — white on #0ea5e9 was 2.77:1 → #0369a1 5.93:1 */
+.ux-pri[style*="#0ea5e9"]{--pc:#0369a1!important;}
+/* 5: Meeting "🕒 ตอนนี้" now-line label — 3.76:1 → 6.47:1 */
+#viewMeet .mg-now span{background:#b91c1c!important;color:#fff!important;}
+/* 6: My Work KPI count on the active chip — 3.78:1 → 8.79:1 */
+#viewMyWork .mw-kpi.on b{background:rgba(0,0,0,.22)!important;color:#fff!important;}
+/* 6: Main QE Jobs section numbers (1/2/3) — keep hue, darken 20%: ≥5.46:1 */
+#viewMainJobs .mj-no{background-image:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.2))!important;}
+/* 6: Checklist "🗑 ล้าง" — 4.46:1 → 5.97:1 */
+#ntClear{color:#b91c1c!important;}
+/* 1: Claim & Complaint — larger text, readable revision badges (R1/R2/R3 9.5px 1.83:1 → 11px ≥6.2:1) */
+#viewMainJobs .cp-tbl th{font-size:12px!important;}
+#viewMainJobs .cp-legend span{font-size:12px!important;}
+#viewMainJobs .cp-nd small,#viewMainJobs .cp-tbl .tx small,#viewMainJobs .cp-tbl .ct small,#viewMainJobs .cp-tbl .gap small{font-size:12px!important;}
+#viewMainJobs .cp-m b,#viewMainJobs .cp-m small{font-size:11.5px!important;}
+#viewMainJobs .cp-m .rv{font-size:11px!important;background:rgba(0,0,0,.62)!important;color:#fff!important;}
+
+/* 10) v185 (approved 3-Dec-2026, audit items 3, 4, 7) --------------------------------------
+   3: Category colors use blue / purple / gray only; red / orange / green stay for status.
+      (Timeline colors previously matched the Excel plan: Yellow #FFFF00, Gold #FFC000.) */
+.ux-pri[style*="#f97316"]{--pc:#a21caf!important;}                                   /* Tracker "Claim": 2.8 → 6.32:1 */
+[style*="--cc:#FFC000"]{--cc:#818cf8!important;--ct:#1e1b4b!important;}               /* Pre Q-Patrol chip: indigo, text 5.36:1 */
+[style*="--cc:#FFFF00"]{--cc:#cbd5e1!important;--ct:#0f172a!important;}               /* Meeting concern chip: slate, text 12:1 */
+i[style*="background:#FFC000"]{background:#818cf8!important;}                         /* legend / list dots */
+i[style*="background:#FFFF00"]{background:#cbd5e1!important;}
+/* 4: Claim & Complaint targets ≥ 24px (WCAG 2.5.8) */
+#viewMainJobs .cp-m{min-height:24px!important;}
+#viewMainJobs [data-mje="cp-lw"]{min-height:24px!important;}
+/* 7: Organization table scrolls inside its box instead of widening the page */
+@media (max-width:1199.98px){html.qe105 body #viewMainJobs .mj-tw.m181-lines,html body #viewMainJobs .mj-tw.m181-lines{overflow-x:auto!important;-webkit-overflow-scrolling:touch;}}
+
+/* 11) v186 (approved 3-Dec-2026, voice conversation for QE AI — phase A)
+   Button #qeAiMic is added by voice-ai-v186.js and reuses the .qeai-copy look. No animation. */
+#qeAiOv .qeai-mic{min-height:32px;min-width:64px;white-space:nowrap;}
+#qeAiOv .qeai-mic[data-st="listen"]{border-color:#b91c1c!important;color:#b91c1c!important;background:#fef2f2!important;box-shadow:0 0 0 3px rgba(185,28,28,.28)!important;}
+#qeAiOv .qeai-mic[data-st="speak"]{border-color:#1d4ed8!important;box-shadow:0 0 0 3px rgba(29,78,216,.25)!important;}
+#qeAiOv .qeai-mic:focus-visible{outline:3px solid #2563eb!important;outline-offset:2px!important;}
