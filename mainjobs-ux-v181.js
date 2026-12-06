@@ -594,6 +594,9 @@
     } finally { busy = false; observeView(); }
   }
   function schedule(ms) { if (tm) return; tm = setTimeout(function () { tm = 0; run(); }, ms == null ? 30 : ms); }
+  /* v212: run the tidy-up inside the MutationObserver callback (a microtask, i.e. BEFORE the browser paints) instead of a 30 ms timer.
+     With the timer the user saw one frame of the raw core layout and then the strips / toolbar / cards jumping into place = flicker. */
+  function runNow() { if (tm) { clearTimeout(tm); tm = 0; } run(); }
 
   function needsWork() {
     if ($("viewMainJobs") !== V) return true;
@@ -630,11 +633,11 @@
     if (!V) return false;
     injectCss();
     mo = new MutationObserver(function (list) {
-      for (var i = 0; i < list.length; i++) if (list[i].addedNodes.length || list[i].removedNodes.length) { schedule(30); return; }
+      for (var i = 0; i < list.length; i++) if (list[i].addedNodes.length || list[i].removedNodes.length) { runNow(); return; }
     });
     mo.observe(V, { childList: true, subtree: true });
     var main = $("qeMain") || D.body;
-    moMain = new MutationObserver(function () { if ($("viewMainJobs") !== V) schedule(0); });
+    moMain = new MutationObserver(function () { if ($("viewMainJobs") !== V) runNow(); });
     moMain.observe(main, { childList: true, subtree: false });
     D.addEventListener("click", function (e) {
       var og = e.target && e.target.closest && e.target.closest("#viewMainJobs [data-m181=orgfold]");

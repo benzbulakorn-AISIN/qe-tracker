@@ -42,7 +42,8 @@
     if (btn.textContent !== txt) btn.textContent = txt; /* only when changed: avoids re-triggering the observer */
     btn.setAttribute('aria-label', 'แสดงทุกรุ่นที่ซ่อนไว้ ซ่อนอยู่ ' + count + ' รุ่น');
   }
-  function sched() { if (!timer) timer = setTimeout(apply, 30); } /* setTimeout, not rAF: rAF is paused in hidden tabs */
+  /* v212: apply inside the observer callback (microtask, before paint) — a timer made the checkboxes pop in one frame after the table */
+  function sched() { apply(); }
   function onClickCapture(e) {
     var t = e.target; if (!t || !t.closest) return;
     if (t.closest('.qe211-hide')) { e.stopPropagation(); return; } /* keep the model cell's own click (opens QE Follow-up) from firing */
