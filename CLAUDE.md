@@ -43,6 +43,12 @@ Repo: `D:\GitHub\qe-tracker` (Windows) — ผู้ใช้: Benz, ทีม Q
 - CSP: `script-src 'self'` → ห้าม inline script / eval (ทดสอบ logic ด้วย Node แทน)
 - `service-worker-v98.js`: ทุกเวอร์ชันต้อง bump `CACHE` (`qe-elec-tracker-vNNN-shell-1`) และเพิ่มไฟล์ใหม่ในลิสต์
 - ปลายบรรทัดไฟล์: LF
+- บทเรียนจากการเขียน add-on:
+  - คลิกในช่องชื่อรุ่นของตาราง PV (`td.mn`) ถูก core จับที่ระดับ `window` (capture) แล้วเปิด QE Follow-up เสมอ → ปุ่ม/checkbox ที่เพิ่มเองในช่องนี้ต้องห่อด้วย `<span class="pv-ord …">` เพื่อให้ core ข้ามและหยุด event ให้ (ดู `newproj-hide-v211.js`)
+  - ใช้ `setTimeout` แทน `requestAnimationFrame` ใน MutationObserver (rAF หยุดเมื่อแท็บ/พาเนลถูกซ่อน) และหา root element ใหม่ทุกครั้ง เพราะ core อาจสร้าง view ใหม่
+  - ตั้งค่า `textContent` / attribute ซ้ำโดยไม่เช็กว่าเปลี่ยนจะกระตุ้น observer วนไม่จบ → เช็กค่าก่อนเขียน
+  - กฎ CSS เดิมใน core เช่น `body.neo tbody tr:hover td` ทับพื้นของเซลล์ที่ตั้งสีเอง → override ด้วย `html body #view… !important`
+  - ทดสอบบน localhost โดยไม่ล็อกอิน: หน้า Login ทำให้ `<main>` เป็น `inert` และกั้นการคลิก ใช้ event `change` / ส่ง event เองเพื่อทดสอบตรรกะ แต่ต้องให้ผู้ใช้ทดสอบการคลิกจริงที่ล็อกอินแล้ว
 - ภาษาไทย: ห้ามตัดคำผิด/ล้น layout; Responsive ที่ 1366 / 1024 / 768px
 
 ## สี / UX
