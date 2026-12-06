@@ -34,7 +34,10 @@ Repo: `D:\GitHub\qe-tracker` (Windows) — ผู้ใช้: Benz, ทีม Q
 - เพิ่มฟีเจอร์/แก้ UI ด้วย **ไฟล์ใหม่** โหลดท้ายสุดใน `index.html`:
   - CSS: `ui-system-vNNN.css` — คัดลอกจากเวอร์ชันก่อน แล้วต่อท้ายส่วนใหม่ (สะสม); override ด้วย `html body …` + `!important`
   - JS: ไฟล์ add-on แยก (เช่น `a11y-vNNN.js`) ใช้ MutationObserver เมื่อ core re-render
-- **ห้ามแก้**: `core-v125.min.js`, `sidebar-v118.js`, `mainjobs-v98.min.js`, `executive-report-v98.min.js`
+- **ไฟล์หลัก** `core-v125.min.js`, `sidebar-v118.js`, `mainjobs-v98.min.js`, `executive-report-v98.min.js`: แก้ได้เฉพาะเมื่อผู้ใช้สั่งงานนั้นโดยตรง และเสนอแผนให้ผู้ใช้ตอบ "ok" ก่อนแก้ทุกครั้ง (ถ้าเป็นไปได้ให้ใช้ add-on ก่อน)
+  - แก้เฉพาะจุดที่จำเป็นด้วยการแทนที่ข้อความแบบตรวจจำนวนที่พบ (ต้องพบ 1 จุด) แล้วเช็ก `git diff --word-diff` ว่าเปลี่ยนเฉพาะที่ตั้งใจ ปลายบรรทัดต้องเป็น LF
+  - SRI ต้องคำนวณใหม่ **ทุกชั้น**: `mainjobs`/`mission`/`hoshin`/`report` ถูกฝัง SRI ไว้ใน `core-v125.min.js` (ตัวโหลด) → แก้ไฟล์เหล่านั้นแล้วต้องอัปเดต hash ใน core → แล้วคำนวณ SRI ของ core ใหม่ใน `index.html` (ลำดับ: ไฟล์ลูก → core → index.html) และ bump `CACHE`
+  - ถ้าแก้ชื่อ/เลขเมนูใน `mainjobs`, ต้องแก้เมนู Ctrl+K และข้อความคู่มือใน core ให้ตรงกัน แล้วทดสอบ Ctrl+K
 - ทุก `<script>` / `<link>` ใหม่ต้องมี SRI: `integrity="sha384-…"` + `crossorigin="anonymous"` — **คำนวณใหม่ทุกครั้งที่ไฟล์เปลี่ยน**
   - `openssl dgst -sha384 -binary FILE | openssl base64 -A`
 - CSP: `script-src 'self'` → ห้าม inline script / eval (ทดสอบ logic ด้วย Node แทน)
