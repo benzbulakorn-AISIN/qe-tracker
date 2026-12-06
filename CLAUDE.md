@@ -66,4 +66,6 @@ Repo: `D:\GitHub\qe-tracker` (Windows) — ผู้ใช้: Benz, ทีม Q
 ## ที่เกี่ยวข้อง
 - เอกสารสรุปแต่ละเวอร์ชันอยู่ใน Claude Project "QE Traceability project" (`claude/ui-vNNN-*.md`) — อัปเดตหลัง Merge ทุกครั้ง
 - Nightly check: `D:\GitHub\qe-tools\run-qe-check.bat` (07:30)
-- Backlog ที่ยังไม่ทำ: report dialog header ถูกตัดเมื่อจอเตี้ย; คลิกนอกกล่อง report ทำ To/CC หาย; Ctrl+K ค้น "ประชุม" ไม่เจอ; ยังไม่มี QE DocHub ใน Ctrl+K; label กราฟ SVG เล็ก; วันที่เป็น dropdown 3 ช่อง
+- Backlog: ไม่มีค้าง (v209–v213 ทำครบ) — ผู้ใช้สั่งไม่ทำ "QE DocHub ใน Ctrl+K" ห้ามเสนอซ้ำ
+- หมายเหตุ: บน localhost คอนโซลมี error `An unknown error occurred when fetching the script` ทุกครั้ง (เกิดเฉพาะเซิร์ฟเวอร์ local, Production สะอาด) และ `body overflow:hidden` ตอนยังไม่ล็อกอินเป็นพฤติกรรมปกติของหน้า Login — ไม่ใช่บั๊ก
+- core ตั้งค่า `<select>` จากโค้ดโดยไม่ยิง event → add-on ที่ซิงก์ค่าต้องครอบ setter `.value` / `.selectedIndex` (ดู `date-input-v213.js`) ไม่ใช่ฟัง event อย่างเดียว
