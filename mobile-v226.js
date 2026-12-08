@@ -18,7 +18,10 @@
     var v = D.getElementById('viewTracker'); if (!v) return;
     var rows = v.querySelectorAll('tbody tr[data-id]'), i;
     for (i = 0; i < rows.length; i++) {
-      var tr = rows[i], due = tr.querySelector('.tk-due'), d = days(due && due.firstElementChild ? due.firstElementChild.textContent : '');
+      /* use the current due date: skip the crossed-out old dates of revised jobs (.tk-old) */
+      var tr = rows[i], due = tr.querySelector('.tk-due'), cur = due ? due.cloneNode(true) : null;
+      if (cur) Array.prototype.forEach.call(cur.querySelectorAll('.tk-old'), function (x) { x.remove(); });
+      var d = days(cur ? cur.textContent : '');
       var o = d == null ? 40000 : d - 10000;            /* earlier due date = higher up */
       if (tr.classList.contains('done')) o += 60000;     /* finished jobs at the bottom */
       o = String(o);
