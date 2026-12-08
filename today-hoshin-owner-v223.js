@@ -9,24 +9,33 @@
     try { var d = window.QEPeople && window.QEPeople.display(t); if (d && d !== t) return d; } catch (e) { /* ignore */ }
     return NICK[t] || t;
   }
+  /* the year (latest first) that holds this topic: { topic, topics } */
   function topic(id) {
     var h = window.HS && window.HS.get(), ys = h && h.years; if (!ys) return null;
-    var keys = Object.keys(ys).sort().reverse(), i, f;
+    var keys = Object.keys(ys).sort().reverse(), i, list, f;
     for (i = 0; i < keys.length; i++) {
-      f = ((ys[keys[i]] || {}).topics || []).filter(function (t) { return t.id === id; })[0];
-      if (f) return f;
+      list = (ys[keys[i]] || {}).topics || [];
+      f = list.filter(function (t) { return t.id === id; })[0];
+      if (f) return { topic: f, topics: list };
     }
     return null;
+  }
+  function code(v) { return String(v || '').trim().toUpperCase(); }
+  /* same rule as the Hoshin page: the QE of a line is shared across topics (last non-empty one for that line number) */
+  function lineQe(topics, line) {
+    var c = code(line), q = '';
+    topics.forEach(function (t) { (t.lines || []).forEach(function (l) { if (code(l.line) === c && String(l.qe || '').trim()) q = String(l.qe).trim(); }); });
+    return q;
   }
   function owners(row) {
     var b = row.querySelector('.td-tx b'); if (!b) return '';
     var src = b.querySelector('.tx-src'), text = b.textContent.slice(src ? src.textContent.length : 0);
-    var codes = text.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
-    var t = topic(row.getAttribute('data-t')); if (!t) return '';
+    var codes = text.split(',').map(code).filter(Boolean);
+    var f = topic(row.getAttribute('data-t')); if (!f) return '';
     var out = [];
-    (t.lines || []).forEach(function (l) {
-      if (codes.indexOf(String(l.line || '').trim()) < 0) return;
-      String(l.qe || '').split(/[,/&]/).forEach(function (p) { var n = nick(p); if (n && out.indexOf(n) < 0) out.push(n); });
+    (f.topic.lines || []).forEach(function (l) {
+      if (codes.indexOf(code(l.line)) < 0) return;
+      String(lineQe(f.topics, l.line) || l.qe || '').split(/[,/&]/).forEach(function (p) { var n = nick(p); if (n && out.indexOf(n) < 0) out.push(n); });
     });
     return out.join(', ');
   }
