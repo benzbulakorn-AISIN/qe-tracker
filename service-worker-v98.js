@@ -1,6 +1,6 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v219-shell-1";
+var CACHE = "qe-elec-tracker-v220-shell-1";
 var SHELL = [
   "./",
   "./index.html",
@@ -31,6 +31,7 @@ var SHELL = [
   "./report-sync-v215.js",
   "./deeplink-v216.js",
   "./presence-warn-v219.js",
+  "./autosave-default-v220.js",
   "./quiet-dom-v217.js",
   "./aisin-logo-v199.png",
   "./sidebar-v118.js",
