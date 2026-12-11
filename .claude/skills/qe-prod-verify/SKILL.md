@@ -23,16 +23,17 @@ echo "local=$LOCAL prod=$PROD"
 Expected: same value.
 
 ## 3. Files + SRI check
-For each `integrity` in local `index.html`, fetch the Production file and compare:
+Make sure the local checkout is the merged code (`git fetch` and compare with `origin/main`), then:
 ```bash
-grep -o '\(src\|href\)="[^"]*" integrity="[^"]*"' index.html | while read -r l; do
-  f=$(echo "$l" | sed -E 's/^(src|href)="([^"?]*).*/\2/'); h=$(echo "$l" | sed -E 's/.*integrity="sha384-([^"]*)".*/\1/')
-  code=$(curl -s -o /tmp/qe_f -w '%{http_code}' "$BASE/$f?t=$(date +%s)")
-  ph=$(openssl dgst -sha384 -binary /tmp/qe_f | openssl base64 -A)
-  [ "$code" = 200 ] && [ "$ph" = "$h" ] && echo "OK $f" || echo "FAIL $f http=$code"
-done
+python .claude/skills/qe-release/sri_check.py --prod
 ```
-Expected: all OK. A FAIL with http=404 right after deploy usually means wait and retry.
+Checks every integrity tag in index.html (any attribute order, `?v=` allowed) and the child SRI inside core,
+against local files and the Production copies. Expected: `-> bad 0`.
+A PROD MISMATCH / 404 right after deploy usually means wait and retry.
+
+If the user reports a stuck page right after a core change (top tabs, 0 counts, empty table): the browser used
+an old cached core with the new index.html (SRI mismatch). Ctrl+Shift+R or wait ~10 min; prevent it next time
+with the `?v=NNN` rule in qe-release step 3b.
 
 ## 4. Browser check (optional)
 Open Production in the built-in browser, check Console for new errors and that
