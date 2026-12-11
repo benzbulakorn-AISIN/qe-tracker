@@ -65,7 +65,8 @@
     s.value = v; s.dispatchEvent(new Event('change', { bubbles: true }));
     setTimeout(function () { open(id, true); }, 300); /* the app re-renders: show the new value */
   }
-  function open(id, keepFocus) {
+  function emit(name, detail) { try { D.dispatchEvent(new CustomEvent(name, { detail: detail })); } catch (e) { /* ignore */ } }
+  function open(id, keepFocus, src) {
     var it = find(id);
     if (!it) { toast('ไม่พบงานนี้ใน Tracker (อาจถูกลบไปแล้ว)'); return; }
     var focusKey = keepFocus && box && D.activeElement && D.activeElement.getAttribute('data-q');
@@ -78,7 +79,7 @@
     var next = queue(it.owner).filter(function (x) { return String(x.id) !== String(id); });
     back = D.createElement('div'); back.className = 'qe231-back';
     box = D.createElement('div'); box.className = 'qe231-box';
-    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'qe231T');
+    box.setAttribute('data-id', String(id)); box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'qe231T');
     box.innerHTML =
       '<div class="qe231-hd"><h2 id="qe231T">✏️ อัปเดตงาน</h2><button type="button" class="qe231-x" data-q="x" aria-label="ปิด">✕</button></div>' +
       '<div class="qe231-meta">' + esc(it.owner || '-') + ' · Due ' + esc(fmt(due(it))) + ' ' + tag + '</div>' +
@@ -99,14 +100,15 @@
       var b = e.target.closest && e.target.closest('[data-q]'); if (!b) return;
       var q = b.getAttribute('data-q');
       if (q === 'x') close();
-      else if (q === 'next') open(next[0].id);
-      else if (q === 'toggle' || q === 'openRev' || q === 'edit') press(id, q);
+      else if (q === 'next') open(next[0].id, false, 'next');
+      else if (q === 'toggle' || q === 'openRev' || q === 'edit') { emit('qe231-act', { id: String(id), q: q }); press(id, q); }
     });
-    box.querySelector('select').addEventListener('change', function (e) { setProgress(id, e.target.value); });
+    box.querySelector('select').addEventListener('change', function (e) { emit('qe231-act', { id: String(id), q: 'pg' }); setProgress(id, e.target.value); });
     D.addEventListener('keydown', onKey, true);
     var r = row(id); if (r && r.style.display !== 'none') r.scrollIntoView({ block: 'center' });
     var f = (focusKey && box.querySelector('[data-q="' + focusKey + '"]')) || box.querySelector('.qe231-b') || box.querySelector('select');
     if (f) f.focus();
+    emit('qe231-open', { id: String(id), src: src || (keepFocus ? 'refresh' : '') });
   }
 
   /* ---------- #job=<id> ---------- */
@@ -123,7 +125,7 @@
     if (loginOpen() || !D.getElementById('tabT')) return;
     var id = jobId;
     if (!find(id) || !row(id)) { tracker(); return; } /* wait for cloud data and the list */
-    stopJob(); setTimeout(function () { open(id); }, 400);
+    stopJob(); setTimeout(function () { open(id, false, 'link'); }, 400);
   }
   function startJob(id) {
     jobId = String(id).replace(/[^\w-]/g, ''); if (!jobId) return;
@@ -145,7 +147,7 @@
       bar = D.createElement('div'); bar.id = 'qe231Who'; bar.className = 'qe231-who';
       bar.innerHTML = '<button type="button" class="qe231-go"></button><button type="button" class="qe231-wx" aria-label="ซ่อนปุ่มอัปเดตทีละงาน">✕</button>';
       bar.querySelector('.qe231-go').addEventListener('click', function () {
-        var l = urgent(who); if (!l.length) l = queue(who); if (l.length) open(l[0].id);
+        var l = urgent(who); if (!l.length) l = queue(who); if (l.length) open(l[0].id, false, 'who');
       });
       bar.querySelector('.qe231-wx').addEventListener('click', function () { who = ''; if (whoTimer) clearInterval(whoTimer); bar.remove(); });
       var tbl = view.querySelector('table'), host = tbl && tbl.closest('.tw, .table-wrap, div') || null;
@@ -170,5 +172,6 @@
   if (!w) { try { w = sessionStorage.getItem('ux_who') || ''; } catch (e) { w = ''; } } /* v216 keeps the name across the login reload */
   if (w) startWho(w);
 
+  /* v232: panel fires 'qe231-open' {id, src} and 'qe231-act' {id, q} on document (used by stale-v232.js) */
   window.QEQuickUpdate231 = { open: open };
 })();
