@@ -1,0 +1,771 @@
+/*! QE Elec. Daily Job Tracker — ui-system-v192.css (v191 + full-screen QE AI, half-screen chat panels)
+ *  CSS only. No IDs, handlers, data keys, Supabase or localStorage changes.
+ *  Loaded after sidebar-v118.css. Remove the <link> line in index.html to roll back.
+ *  1) Design tokens (foundation for later rounds)
+ *  2) Visible keyboard focus everywhere
+ *  3) Tracker table scrolls inside its box below 1200px (no page-wide sideways scroll at 768px)
+ *  4) Minimum hit size: Main QE Jobs sub-tabs / ✎, Meeting attendee chips / row icons
+ *  5) Minimum readable text: sidebar labels, Main QE Jobs badges, Meeting meta, Hoshin dense table
+ */
+
+/* 1) Tokens ------------------------------------------------------------ */
+:root{
+  --qe-danger:#b91c1c;  --qe-danger-bg:#fef2f2;   /* เกินกำหนด / เร่งด่วน */
+  --qe-warn:#b45309;    --qe-warn-bg:#fffbeb;     /* ใกล้ครบกำหนด */
+  --qe-ok:#15803d;      --qe-ok-bg:#f0fdf4;       /* เสร็จ / ปกติ */
+  --qe-nav:#4f46e5;     --qe-nav-bg:#eef2ff;      /* Navigation / หมวดงาน */
+  --qe-focus:#2563eb;   --qe-focus-on-dark:#93c5fd;
+  --qe-fs-body:13px;    --qe-fs-min:12px;  --qe-fs-dense:11px;
+  --qe-hit:32px;        --qe-hit-dense:28px;
+  --qe-r-sm:8px;        --qe-r:10px;       --qe-r-lg:14px;
+  --qe-s1:4px; --qe-s2:8px; --qe-s3:12px; --qe-s4:16px; --qe-s5:24px;
+}
+
+/* 2) Keyboard focus ---------------------------------------------------- */
+:where(button,a[href],[role="button"],[role="tab"],input,select,textarea,summary,[tabindex]:not([tabindex="-1"])):focus-visible{
+  outline:2px solid var(--qe-focus)!important;
+  outline-offset:2px!important;
+}
+:where(.qe105-it,.qe105-tl,.qe105-user,.qe105-col,.nv-tb):focus-visible{
+  outline-color:var(--qe-focus-on-dark)!important;
+}
+
+/* 3) Tracker table: horizontal scroll stays inside the table box ------- */
+@media (max-width:1199.98px){
+  #viewTracker .tw{overflow-x:auto!important;-webkit-overflow-scrolling:touch;}
+}
+/* ≤900px the Tracker already renders rows as cards: let cards fit the screen width */
+@media (max-width:900px){
+  #viewTracker .tw table{min-width:0!important;width:100%!important;}
+}
+
+/* 4) Hit targets -------------------------------------------------------- */
+#viewMainJobs .ot-chip{min-height:var(--qe-hit)!important;line-height:1.2!important;}
+#viewMainJobs .mje-ic{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  min-width:var(--qe-hit-dense)!important;min-height:var(--qe-hit-dense)!important;
+}
+#viewMeet .mg-ch{min-height:30px!important;font-size:var(--qe-fs-min)!important;}
+#viewMeet .m162-ac button,#viewMeet .m162-edit{min-width:30px!important;min-height:30px!important;}
+#viewMeet .m162-tlh button{min-height:30px!important;}
+
+/* 5) Readable text floors ----------------------------------------------- */
+.qe105-gl{font-size:11.5px!important;}
+.qe105-bd{font-size:11.5px!important;}
+#viewMainJobs small{font-size:var(--qe-fs-dense)!important;}
+#viewMeet .mg-src,#viewMeet .mg-bad{font-size:var(--qe-fs-dense)!important;}
+#viewHoshin td.ow,#viewHoshin td.ln,#viewHoshin .hs-ngc,#viewHoshin th.hsx-th,
+#viewHoshin .hs-badge,#viewHoshin small{font-size:var(--qe-fs-dense)!important;}
+
+/* 6) Tracker — Round 2 (approved 2-Dec-2026) ----------------------------- */
+/* A: one primary add button. The legacy "＋ เพิ่มงานใหม่" row (#uxAddBtn) no longer opens the
+      v177 form, so its row is hidden; #tkAdd "＋ เพิ่มงาน" stays. Element/ID kept in the DOM. */
+#viewTracker.tk-on #qe98AddSlot{display:none!important;}
+/* B: tighter spacing above the table (1366×768: table starts ~365px instead of 434px) */
+#viewTracker.tk-on .tk-bar{margin-bottom:10px!important;}
+#viewTracker.tk-on .tk-fb{padding:8px 12px!important;gap:4px!important;margin-bottom:8px!important;}
+#viewTracker.tk-on .tools.qe126-tb{gap:6px!important;margin-bottom:8px!important;}
+/* C: table headers in normal case (Countermeasure, not COUNTERMEASURE) */
+#viewTracker thead th{text-transform:none!important;letter-spacing:normal!important;}
+
+/* 7) Calm background — Round 4 (approved 2-Dec-2026) --------------------- */
+/* Galaxy stars stay as a static pattern; the cruising rocket is hidden.
+   Removes 18 never-ending animations (less distraction, less CPU). Mascot untouched. */
+.qe89-star{animation:none!important;}
+.qe89-rocket{display:none!important;animation:none!important;}
+
+/* 8) "Sky" theme — v183 (approved 2-Dec-2026) ------------------------------------
+   Light blue page that matches the navy sidebar (#0d2150 → #143277).
+   Active only when theme-sky-v183.js adds body.qe-sky on top of Holo.
+   White cards, status colors (red/orange/green), buttons and sidebar are unchanged.
+   Holo / Calm / Neo / Ember / Classic look exactly as before. */
+html body.neo.holo.qe-sky{
+  --bg:#edf3fb!important;
+  --line:#c6d5ea!important;
+  --txt:#0f1f3d!important;
+  --mut:#4a5b78!important;
+  --th:rgba(20,50,119,.06)!important;
+  --soft:rgba(20,50,119,.05)!important;
+  background-color:#edf3fb!important;
+  background-image:
+    radial-gradient(900px 540px at 8% -8%, rgba(96,165,250,.22), transparent 60%),
+    radial-gradient(880px 560px at 98% 2%, rgba(56,189,248,.16), transparent 60%),
+    radial-gradient(760px 520px at 55% 110%, rgba(20,50,119,.10), transparent 60%),
+    linear-gradient(180deg,#f4f8fd 0%,#e9f1fb 100%)!important;
+  background-attachment:fixed!important;
+}
+
+/* 9) Readability & contrast — v184 (approved 2-Dec-2026, audit items 1, 2, 5, 6) ----------
+   WCAG 2.2 AA text contrast ≥ 4.5:1. CSS only; no buttons added or removed. */
+/* 2: Tracker "PCR" category badge — white on #0ea5e9 was 2.77:1 → #0369a1 5.93:1 */
+.ux-pri[style*="#0ea5e9"]{--pc:#0369a1!important;}
+/* 5: Meeting "🕒 ตอนนี้" now-line label — 3.76:1 → 6.47:1 */
+#viewMeet .mg-now span{background:#b91c1c!important;color:#fff!important;}
+/* 6: My Work KPI count on the active chip — 3.78:1 → 8.79:1 */
+#viewMyWork .mw-kpi.on b{background:rgba(0,0,0,.22)!important;color:#fff!important;}
+/* 6: Main QE Jobs section numbers (1/2/3) — keep hue, darken 20%: ≥5.46:1 */
+#viewMainJobs .mj-no{background-image:linear-gradient(rgba(0,0,0,.2),rgba(0,0,0,.2))!important;}
+/* 6: Checklist "🗑 ล้าง" — 4.46:1 → 5.97:1 */
+#ntClear{color:#b91c1c!important;}
+/* 1: Claim & Complaint — larger text, readable revision badges (R1/R2/R3 9.5px 1.83:1 → 11px ≥6.2:1) */
+#viewMainJobs .cp-tbl th{font-size:12px!important;}
+#viewMainJobs .cp-legend span{font-size:12px!important;}
+#viewMainJobs .cp-nd small,#viewMainJobs .cp-tbl .tx small,#viewMainJobs .cp-tbl .ct small,#viewMainJobs .cp-tbl .gap small{font-size:12px!important;}
+#viewMainJobs .cp-m b,#viewMainJobs .cp-m small{font-size:11.5px!important;}
+#viewMainJobs .cp-m .rv{font-size:11px!important;background:rgba(0,0,0,.62)!important;color:#fff!important;}
+
+/* 10) v185 (approved 3-Dec-2026, audit items 3, 4, 7) --------------------------------------
+   3: Category colors use blue / purple / gray only; red / orange / green stay for status.
+      (Timeline colors previously matched the Excel plan: Yellow #FFFF00, Gold #FFC000.) */
+.ux-pri[style*="#f97316"]{--pc:#a21caf!important;}                                   /* Tracker "Claim": 2.8 → 6.32:1 */
+[style*="--cc:#FFC000"]{--cc:#818cf8!important;--ct:#1e1b4b!important;}               /* Pre Q-Patrol chip: indigo, text 5.36:1 */
+[style*="--cc:#FFFF00"]{--cc:#cbd5e1!important;--ct:#0f172a!important;}               /* Meeting concern chip: slate, text 12:1 */
+i[style*="background:#FFC000"]{background:#818cf8!important;}                         /* legend / list dots */
+i[style*="background:#FFFF00"]{background:#cbd5e1!important;}
+/* 4: Claim & Complaint targets ≥ 24px (WCAG 2.5.8) */
+#viewMainJobs .cp-m{min-height:24px!important;}
+#viewMainJobs [data-mje="cp-lw"]{min-height:24px!important;}
+/* 7: Organization table scrolls inside its box instead of widening the page */
+@media (max-width:1199.98px){html.qe105 body #viewMainJobs .mj-tw.m181-lines,html body #viewMainJobs .mj-tw.m181-lines{overflow-x:auto!important;-webkit-overflow-scrolling:touch;}}
+
+/* 11) v186 (approved 3-Dec-2026, voice conversation for QE AI — phase A)
+   Button #qeAiMic is added by voice-ai-v186.js and reuses the .qeai-copy look. No animation. */
+#qeAiOv .qeai-mic{min-height:32px;min-width:64px;white-space:nowrap;}
+#qeAiOv .qeai-mic[data-st="listen"]{border-color:#b91c1c!important;color:#b91c1c!important;background:#fef2f2!important;box-shadow:0 0 0 3px rgba(185,28,28,.28)!important;}
+#qeAiOv .qeai-mic[data-st="speak"]{border-color:#1d4ed8!important;box-shadow:0 0 0 3px rgba(29,78,216,.25)!important;}
+#qeAiOv .qeai-mic:focus-visible{outline:3px solid #2563eb!important;outline-offset:2px!important;}
+
+/* 12) v188 (approved 3-Dec-2026, QE AI attachments — phase B)
+   #qeAiAttach + .qeai-att-list are added by ai-attach-v188.js. No animation. */
+#qeAiOv .qeai-att{margin-left:6px;}
+#qeAiOv .qeai-att-list{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 0;}
+#qeAiOv .qeai-att-list[hidden]{display:none;}
+#qeAiOv .qeai-att-chip{display:inline-flex;align-items:center;gap:6px;max-width:260px;min-height:32px;padding:3px 4px 3px 6px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font-size:12.5px;line-height:1.2;}
+#qeAiOv .qeai-att-chip img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none;}
+#qeAiOv .qeai-att-chip b{font-size:16px;flex:none;}
+#qeAiOv .qeai-att-chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600;}
+#qeAiOv .qeai-att-chip small{color:#475569;white-space:nowrap;flex:none;}
+#qeAiOv .qeai-att-chip.busy small{color:#1d4ed8;}
+#qeAiOv .qeai-att-chip.err{border-color:#b91c1c;background:#fef2f2;}
+#qeAiOv .qeai-att-chip.err small{color:#b91c1c;}
+#qeAiOv .qeai-att-chip .x{flex:none;min-width:24px;min-height:24px;border:0;border-radius:6px;background:transparent;color:#334155;cursor:pointer;font-size:13px;}
+#qeAiOv .qeai-att-chip .x:hover{background:#e2e8f0;}
+#qeAiOv .qeai-att-chip .x:focus-visible{outline:3px solid #2563eb;outline-offset:1px;}
+#qeAiOv .qeai-md.qeai-drop{outline:3px dashed #2563eb;outline-offset:-6px;}
+
+/* 13) v189 (phase C1, pictures & files in the QE Line Chat). Added by chat-attach-v189.js. No animation. */
+#qeChatPanel .qec-attach{flex:none;min-width:36px;min-height:36px;margin-right:6px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:16px;cursor:pointer;}
+#qeChatPanel .qec-attach:hover:not(:disabled){background:#f1f5f9;}
+#qeChatPanel .qec-attach:disabled{opacity:.45;cursor:not-allowed;}
+#qeChatPanel .qec-attach:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
+#qeChatPanel .qec-att-pending{display:flex;padding:0 0 6px;}
+#qeChatPanel .qec-att-pending[hidden]{display:none;}
+#qeChatPanel .qec-att-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:2px 4px 2px 6px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font-size:12.5px;}
+#qeChatPanel .qec-att-chip img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none;}
+#qeChatPanel .qec-att-chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600;}
+#qeChatPanel .qec-att-chip small{color:#475569;white-space:nowrap;}
+#qeChatPanel .qec-att-chip.err{border-color:#b91c1c;background:#fef2f2;}
+#qeChatPanel .qec-att-chip.err small{color:#b91c1c;}
+#qeChatPanel .qec-att-chip .x{min-width:24px;min-height:24px;border:0;border-radius:6px;background:transparent;color:#334155;cursor:pointer;}
+#qeChatPanel .qec-att-chip .x:focus-visible{outline:3px solid #2563eb;}
+#qeChatPanel .qec-att{display:block;margin-top:6px;}
+#qeChatPanel .qec-att-img img{display:block;max-width:220px;max-height:220px;width:auto;height:auto;border-radius:8px;border:1px solid rgba(15,23,42,.15);background:#fff;}
+#qeChatPanel .qec-att-file{display:inline-block;max-width:100%;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.85);color:#1d4ed8;font-weight:600;text-decoration:underline;overflow-wrap:anywhere;}
+#qeChatPanel .qec-att:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
+#qeChatPanel.qec-drop{outline:3px dashed #2563eb;outline-offset:-6px;}
+
+/* 14) v190: fixed-size picture box so the chat does not jump while pictures load */
+#qeChatPanel .qec-att-img{width:220px;max-width:100%;height:160px;border-radius:8px;overflow:hidden;background:#fff;border:1px solid rgba(15,23,42,.15);}
+#qeChatPanel .qec-att-img img{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain;border:0!important;border-radius:0!important;}
+
+/* 15) v191: same picture/file styles for the QE Teams Chat panel */
+#qeTeamsPanel .qec-attach{flex:none;min-width:36px;min-height:36px;margin-right:6px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font-size:16px;cursor:pointer;}
+#qeTeamsPanel .qec-attach:hover:not(:disabled){background:#f1f5f9;}
+#qeTeamsPanel .qec-attach:disabled{opacity:.45;cursor:not-allowed;}
+#qeTeamsPanel .qec-attach:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
+#qeTeamsPanel .qec-att-pending{display:flex;padding:0 0 6px;}
+#qeTeamsPanel .qec-att-pending[hidden]{display:none;}
+#qeTeamsPanel .qec-att-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:32px;padding:2px 4px 2px 6px;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font-size:12.5px;}
+#qeTeamsPanel .qec-att-chip img{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none;}
+#qeTeamsPanel .qec-att-chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-weight:600;}
+#qeTeamsPanel .qec-att-chip small{color:#475569;white-space:nowrap;}
+#qeTeamsPanel .qec-att-chip.err{border-color:#b91c1c;background:#fef2f2;}
+#qeTeamsPanel .qec-att-chip.err small{color:#b91c1c;}
+#qeTeamsPanel .qec-att-chip .x{min-width:24px;min-height:24px;border:0;border-radius:6px;background:transparent;color:#334155;cursor:pointer;}
+#qeTeamsPanel .qec-att-chip .x:focus-visible{outline:3px solid #2563eb;}
+#qeTeamsPanel .qec-att{display:block;margin-top:6px;}
+#qeTeamsPanel .qec-att-img img{display:block;max-width:220px;max-height:220px;width:auto;height:auto;border-radius:8px;border:1px solid rgba(15,23,42,.15);background:#fff;}
+#qeTeamsPanel .qec-att-file{display:inline-block;max-width:100%;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.85);color:#1d4ed8;font-weight:600;text-decoration:underline;overflow-wrap:anywhere;}
+#qeTeamsPanel .qec-att:focus-visible{outline:3px solid #2563eb;outline-offset:2px;}
+#qeTeamsPanel.qec-drop{outline:3px dashed #2563eb;outline-offset:-6px;}
+
+
+#qeTeamsPanel .qec-att-img{width:220px;max-width:100%;height:160px;border-radius:8px;overflow:hidden;background:#fff;border:1px solid rgba(15,23,42,.15);}
+#qeTeamsPanel .qec-att-img img{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:contain;border:0!important;border-radius:0!important;}
+
+/* 16) v192 (approved 3-Dec-2026): QE AI full screen, Claude-like layout.
+   Layout only; IDs, handlers, voice (🎤), attachments (📎) and history are unchanged.
+   ai-fullscreen-v192.js adds .qeai-empty on the dialog when there is no conversation yet. */
+html body #qeAiOv.qeai-ov{padding:0!important;align-items:stretch!important;justify-content:stretch!important;background:#faf9f5!important;}
+html body #qeAiOv .qeai-md.qeai2{position:relative!important;width:100vw!important;max-width:none!important;height:100vh!important;height:100dvh!important;max-height:none!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#faf9f5!important;color:#1f1e1d!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;}
+/* header: one thin bar */
+html body #qeAiOv .qeai-hd{flex:none!important;display:flex!important;align-items:center!important;gap:8px!important;padding:10px 20px!important;border-bottom:1px solid #e8e5dc!important;background:#faf9f5!important;}
+html body #qeAiOv .qeai-hd h3{font-size:17px!important;margin:0!important;}
+html body #qeAiOv .qeai-hd .qeai-sub{display:none!important;}
+html body #qeAiOv .qeai-hd .qeai-x{min-width:36px!important;min-height:36px!important;border-radius:10px!important;}
+/* mode switch: centered under the header */
+html body #qeAiOv .qeai-mode{flex:none!important;display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:8px!important;width:100%!important;max-width:820px!important;margin:10px auto 0!important;padding:0 16px!important;box-sizing:border-box!important;}
+html body #qeAiOv .qeai-modehint{flex-basis:100%!important;text-align:center!important;font-size:12.5px!important;color:#6b6a65!important;}
+/* conversation column */
+html body #qeAiOv #qeAiLog.qeai-log{order:1!important;flex:1 1 auto!important;min-height:0!important;max-height:none!important;height:auto!important;overflow-y:auto!important;border:0!important;background:transparent!important;box-shadow:none!important;margin:0!important;padding:20px max(16px, calc((100% - 780px) / 2)) 12px!important;box-sizing:border-box!important;}
+html body #qeAiOv .qeai-m{max-width:100%!important;margin:0 0 22px!important;}
+html body #qeAiOv .qeai-m.u{display:flex!important;flex-direction:column!important;align-items:flex-end!important;width:100%!important;max-width:100%!important;margin-left:0!important;background:transparent!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;}
+html body #qeAiOv .qeai-m.u .qeai-b{width:auto!important;max-width:min(78%,620px)!important;background:#efece3!important;color:#1f1e1d!important;border:0!important;border-radius:18px!important;padding:10px 16px!important;font-size:15.5px!important;line-height:1.6!important;box-shadow:none!important;}
+html body #qeAiOv .qeai-m.a .qeai-b{background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;color:#1f1e1d!important;font-size:15.5px!important;line-height:1.75!important;white-space:pre-wrap!important;}
+html body #qeAiOv .qeai-m.a.err .qeai-b{background:#fef2f2!important;border:1px solid #fecaca!important;border-radius:12px!important;padding:10px 14px!important;color:#991b1b!important;}
+html body #qeAiOv .qeai-m .qeai-t{font-size:12px!important;color:#6b6a65!important;}
+html body #qeAiOv .qeai-m .qeai-ft{margin-top:6px!important;}
+html body #qeAiOv .qeai-m .qeai-sm{min-height:28px!important;border-radius:8px!important;}
+html body #qeAiOv .qeai-data{font-size:13.5px!important;}
+/* quick actions: one scrollable row above the input (cards when empty, see below) */
+html body #qeAiOv #qeAiQuick.qeai-actions{order:2!important;flex:none!important;display:flex!important;flex-wrap:nowrap!important;gap:8px!important;overflow-x:auto!important;width:100%!important;max-width:812px!important;margin:0 auto 8px!important;padding:2px 16px 4px!important;box-sizing:border-box!important;}
+html body #qeAiOv #qeAiQuick.qeai-actions{scrollbar-width:thin;}
+html body #qeAiOv #qeAiQuick .qeai-chip{flex:none!important;border-radius:999px!important;background:#fff!important;border:1px solid #e2ded3!important;color:#3d3b36!important;}
+/* input: rounded box at the bottom centre */
+html body #qeAiOv .qeai-in{order:3!important;flex:none!important;width:100%!important;max-width:812px!important;margin:0 auto!important;padding:0 16px!important;box-sizing:border-box!important;border:0!important;background:transparent!important;}
+html body #qeAiOv .qeai-in .qeai-label{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;}
+html body #qeAiOv .fx-composer{border-radius:22px!important;background:#fff!important;border:1px solid #dcd8cc!important;box-shadow:0 2px 10px rgba(31,30,29,.06)!important;}
+html body #qeAiOv .fx-composer:focus-within{border-color:#b9b4a6!important;box-shadow:0 2px 14px rgba(31,30,29,.10)!important;}
+html body #qeAiOv #qeAiQuestion{font-size:16px!important;line-height:1.5!important;min-height:56px!important;max-height:40vh!important;background:transparent!important;}
+html body #qeAiOv .qeai-bar{font-size:12px!important;}
+html body #qeAiOv .qeai-note{order:4!important;flex:none!important;width:100%!important;max-width:812px!important;margin:4px auto 10px!important;padding:0 16px!important;box-sizing:border-box!important;text-align:center!important;font-size:11.5px!important;color:#6b6a65!important;background:transparent!important;border:0!important;}
+/* empty conversation: welcome + quick-action cards in the middle */
+html body #qeAiOv .qeai-md.qeai-empty #qeAiLog.qeai-log{flex:1 1 auto!important;display:flex!important;flex-direction:column!important;justify-content:flex-end!important;align-items:center!important;padding-bottom:16px!important;}
+html body #qeAiOv .qeai-md.qeai-empty .qeai-welcome{text-align:center!important;font-size:16px!important;line-height:1.8!important;color:#3d3b36!important;max-width:680px!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiQuick.qeai-actions{order:1!important;flex-wrap:wrap!important;justify-content:center!important;overflow:visible!important;margin-bottom:16px!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiQuick .qeai-chip{border-radius:12px!important;padding:10px 14px!important;}
+html body #qeAiOv .qeai-md.qeai-empty .qeai-in{order:2!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiLog.qeai-log{order:0!important;}
+html body #qeAiOv .qeai-md.qeai-empty::after{content:"";order:3;flex:1 1 auto;}
+/* AI floating button is hidden while the full-screen AI is open */
+body:has(#qeAiOv.on) #qeAiFab{visibility:hidden!important;}
+
+/* 17) v192: QE Line Chat / QE Teams Chat panels — half of the screen */
+@media (min-width:900px){
+  html body #qeChatPanel.qec-panel,html body #qeTeamsPanel.qet-panel{width:min(50vw,960px)!important;max-width:none!important;height:calc(100vh - 80px)!important;height:calc(100dvh - 80px)!important;max-height:none!important;top:62px!important;bottom:auto!important;}
+  html body #qeChatPanel .qec-att-img,html body #qeTeamsPanel .qec-att-img{width:320px!important;height:220px!important;}
+  html body #qeChatPanel .qec-bubble,html body #qeTeamsPanel .qet-bubble{max-width:min(620px,85%)!important;font-size:14.5px!important;}
+}
+@media (max-width:899.98px){
+  html body #qeChatPanel.qec-panel,html body #qeTeamsPanel.qet-panel{width:calc(100vw - 16px)!important;right:8px!important;left:auto!important;}
+}
+
+/* 18) v193 (approved 3-Dec-2026): QE AI — simple / clean screen.
+   Styles only + ai-fullscreen-v193.js (short greeting, short footer note). All buttons, modes,
+   voice (🎤), attachments (📎), quick actions and the privacy text are kept. No animation. */
+/* mode switch: one small segmented control; the hint line stays for screen readers only */
+html body #qeAiOv .qeai-mode{gap:0!important;width:auto!important;max-width:none!important;align-self:center!important;margin:12px auto 0!important;padding:3px!important;border:1px solid #e2ded3!important;border-radius:12px!important;background:#f0ede4!important;}
+html body #qeAiOv .qeai-mode > button{min-height:32px!important;padding:4px 14px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:#4a4842!important;font-size:13.5px!important;font-weight:600!important;box-shadow:none!important;}
+html body #qeAiOv .qeai-mode > button.on{background:#fff!important;color:#1f1e1d!important;box-shadow:0 1px 3px rgba(31,30,29,.12)!important;}
+html body #qeAiOv .qeai-mode > button:focus-visible{outline:3px solid #2563eb!important;outline-offset:1px!important;}
+html body #qeAiOv .qeai-modehint{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;flex-basis:auto!important;}
+/* greeting (empty screen) */
+html body #qeAiOv .qeai-welcome .qeai-hello{margin:0 0 6px!important;font-size:28px!important;line-height:1.3!important;font-weight:600!important;font-style:normal!important;color:#1f1e1d!important;}
+html body #qeAiOv .qeai-welcome .qeai-hello-sub{margin:0!important;font-size:15px!important;line-height:1.6!important;font-style:normal!important;color:#6b6a65!important;}
+html body #qeAiOv .qeai-md.qeai-empty .qeai-welcome{align-self:center!important;margin-left:auto!important;margin-right:auto!important;font-style:normal!important;background:transparent!important;border:0!important;box-shadow:none!important;padding:0 8px!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiLog.qeai-log{padding-bottom:22px!important;}
+/* composer: one white card, text on top, small buttons in a row at the bottom */
+html body #qeAiOv .fx-composer{display:grid!important;grid-template-columns:auto auto 1fr auto!important;grid-template-areas:"att att att att" "ta ta ta ta" "mic atc . run"!important;align-items:center!important;gap:2px 6px!important;padding:8px 10px 8px 12px!important;}
+html body #qeAiOv .fx-composer .qeai-att-list{grid-area:att!important;padding:2px 0 4px!important;}
+html body #qeAiOv .fx-composer #qeAiQuestion{grid-area:ta!important;width:100%!important;box-sizing:border-box!important;border:0!important;outline:0!important;box-shadow:none!important;padding:6px 4px!important;resize:none!important;}
+html body #qeAiOv .fx-composer #qeAiMic{grid-area:mic!important;}
+html body #qeAiOv .fx-composer #qeAiAttach{grid-area:atc!important;margin-left:0!important;}
+html body #qeAiOv .fx-composer #qeAiRun{grid-area:run!important;justify-self:end!important;}
+html body #qeAiOv .fx-composer #qeAiMic,html body #qeAiOv .fx-composer #qeAiAttach{min-height:34px!important;min-width:0!important;padding:4px 10px!important;border:1px solid transparent!important;border-radius:10px!important;background:transparent!important;color:#4a4842!important;font-size:13px!important;box-shadow:none!important;}
+html body #qeAiOv .fx-composer #qeAiMic:hover,html body #qeAiOv .fx-composer #qeAiAttach:hover{background:#f0ede4!important;}
+html body #qeAiOv .fx-composer #qeAiMic[data-st="listen"]{border-color:#b91c1c!important;color:#b91c1c!important;background:#fef2f2!important;}
+html body #qeAiOv .fx-composer #qeAiMic:focus-visible,html body #qeAiOv .fx-composer #qeAiAttach:focus-visible{outline:3px solid #2563eb!important;outline-offset:1px!important;}
+/* quick actions: small light pills; on the empty screen they sit under the input box */
+html body #qeAiOv #qeAiQuick .qeai-chip{min-height:32px!important;padding:5px 12px!important;font-size:13px!important;font-weight:500!important;background:transparent!important;border:1px solid #dcd8cc!important;border-radius:999px!important;color:#4a4842!important;box-shadow:none!important;}
+html body #qeAiOv #qeAiQuick .qeai-chip:hover{background:#f0ede4!important;color:#1f1e1d!important;}
+html body #qeAiOv #qeAiQuick .qeai-chip:focus-visible{outline:3px solid #2563eb!important;outline-offset:1px!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiQuick.qeai-actions{order:3!important;margin:14px auto 0!important;gap:8px!important;max-width:760px!important;}
+html body #qeAiOv .qeai-md.qeai-empty #qeAiQuick .qeai-chip{border-radius:999px!important;padding:5px 12px!important;}
+html body #qeAiOv .qeai-md.qeai-empty .qeai-in{order:2!important;}
+html body #qeAiOv .qeai-md.qeai-empty::after{order:4!important;}
+html body #qeAiOv .qeai-md.qeai-empty .qeai-note{order:5!important;}
+/* bar under the input (Enter hint · copy last answer · status): only once a conversation has started */
+html body #qeAiOv .qeai-md.qeai-empty .qeai-bar{display:none!important;}
+/* footer note: one short line; full privacy text + "ยกเลิกการยินยอม" behind the button */
+html body #qeAiOv .qeai-note .qeai-note-more{min-height:28px!important;padding:2px 4px!important;border:0!important;background:transparent!important;color:#4a4842!important;font:inherit!important;text-decoration:underline!important;cursor:pointer!important;}
+html body #qeAiOv .qeai-note .qeai-note-more:focus-visible{outline:3px solid #2563eb!important;outline-offset:1px!important;}
+html body #qeAiOv .qeai-note .qeai-note-long{margin-top:4px!important;line-height:1.6!important;}
+html body #qeAiOv .qeai-note .qeai-note-long[hidden]{display:none!important;}
+html body #qeAiOv .qeai-note,html body #qeAiOv .qeai-note *{font-style:normal!important;}
+html body #qeAiOv .fx-composer #qeAiRun{margin:0!important;align-self:center!important;}
+/* once a conversation has started: no greeting, quick actions in one quiet row */
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-welcome{display:none!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) #qeAiQuick.qeai-actions{flex-wrap:wrap!important;justify-content:center!important;overflow:visible!important;gap:6px!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) #qeAiQuick .qeai-chip{min-height:30px!important;padding:3px 10px!important;font-size:12.5px!important;}
+@media (max-width:767.98px){
+  html body #qeAiOv .qeai-welcome .qeai-hello{font-size:22px!important;}
+  html body #qeAiOv .qeai-hd{padding:8px 12px!important;}
+}
+
+/* 19) v194 (approved 4-Dec-2026): QE AI — more reading space once a conversation has started.
+   ai-fullscreen-v194.js adds the "⚡ ปุ่มลัด" menu (#qeAiQuickBtn / #qeAiQuickMenu) and moves #qeAiNote into the bar. */
+/* quick-action button + menu (button only shown during a conversation) */
+html body #qeAiOv .fx-composer{position:relative!important;}
+html body #qeAiOv .fx-composer #qeAiQuickBtn{display:none!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .fx-composer #qeAiQuickBtn{display:inline-flex!important;align-items:center!important;grid-area:qk!important;min-height:34px!important;padding:4px 10px!important;border:1px solid transparent!important;border-radius:10px!important;background:transparent!important;color:#4a4842!important;font-size:13px!important;white-space:nowrap!important;cursor:pointer!important;}
+html body #qeAiOv .fx-composer #qeAiQuickBtn:hover,html body #qeAiOv .fx-composer #qeAiQuickBtn[aria-expanded="true"]{background:#f0ede4!important;}
+html body #qeAiOv .fx-composer #qeAiQuickBtn:focus-visible{outline:3px solid #2563eb!important;outline-offset:1px!important;}
+html body #qeAiOv .qeai-qk-menu{position:absolute!important;left:8px!important;bottom:calc(100% + 6px)!important;z-index:20!important;display:flex!important;flex-direction:column!important;min-width:240px!important;max-height:60vh!important;overflow-y:auto!important;padding:6px!important;background:#fff!important;border:1px solid #dcd8cc!important;border-radius:12px!important;box-shadow:0 8px 24px rgba(31,30,29,.16)!important;}
+html body #qeAiOv .qeai-qk-menu[hidden]{display:none!important;}
+html body #qeAiOv .qeai-qk-item{display:block!important;width:100%!important;min-height:36px!important;padding:6px 10px!important;border:0!important;border-radius:8px!important;background:transparent!important;color:#1f1e1d!important;font-size:14px!important;text-align:left!important;cursor:pointer!important;}
+html body #qeAiOv .qeai-qk-item:hover,html body #qeAiOv .qeai-qk-item:focus{background:#f0ede4!important;outline:none!important;}
+html body #qeAiOv .qeai-qk-item:focus-visible{outline:3px solid #2563eb!important;outline-offset:-3px!important;}
+/* during a conversation: no chip rows (they are in the ⚡ menu) */
+html body #qeAiOv .qeai-md:not(.qeai-empty) #qeAiQuick.qeai-actions{display:none!important;}
+/* during a conversation: one-row input box  [🎤][📎][⚡][text………][↑] */
+html body #qeAiOv .qeai-md:not(.qeai-empty) .fx-composer{grid-template-columns:auto auto auto 1fr auto!important;grid-template-areas:"att att att att att" "mic atc qk ta run"!important;padding:6px 8px!important;border-radius:18px!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) #qeAiQuestion{min-height:40px!important;max-height:30vh!important;padding:8px 6px!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-in{margin-bottom:0!important;}
+/* during a conversation: bar under the input = one quiet line (note · copy · status) */
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:10px!important;min-height:0!important;margin:4px 0 6px!important;padding:0 6px!important;font-size:11.5px!important;color:#6b6a65!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar .fx-ai-hint{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar #qeAiNote.qeai-note{order:0!important;flex:1 1 auto!important;min-width:0!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;text-align:left!important;font-size:11.5px!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar #qeAiCopy{order:1!important;flex:none!important;min-height:26px!important;padding:2px 8px!important;font-size:11.5px!important;border-radius:8px!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar #qeAiStatus{order:2!important;flex:none!important;font-size:11.5px!important;white-space:nowrap!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar .qeai-note-long{position:absolute!important;left:16px!important;right:16px!important;bottom:calc(100% + 4px)!important;z-index:15!important;padding:10px 12px!important;background:#fff!important;border:1px solid #dcd8cc!important;border-radius:10px!important;box-shadow:0 6px 18px rgba(31,30,29,.12)!important;color:#3d3b36!important;}
+html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-bar{position:relative!important;}
+/* during a conversation: mode switch sits in the header bar (wide screens) */
+@media (min-width:700px){
+  html body #qeAiOv .qeai-md:not(.qeai-empty) .qeai-mode{position:absolute!important;top:9px!important;left:50%!important;transform:translateX(-50%)!important;margin:0!important;z-index:5!important;}
+}
+/* 768px and below: short labels still fit; keep the switch above the conversation when narrower */
+
+/* 20) v195 (approved 4-Dec-2026): face pictures (avatars-v195.js). Pictures come from Main QE Jobs › Organization. */
+.qa-av{--s:26px;display:inline-flex;align-items:center;justify-content:center;flex:none;width:var(--s);height:var(--s);border-radius:50%;object-fit:cover;background:#fff;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(15,23,42,.14);font-size:calc(var(--s) * .44);font-weight:800;line-height:1;}
+.qa-av.qa-ini{background:var(--c,#64748b);color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25);}
+.qa-av.qa-all{border-radius:8px;background:linear-gradient(135deg,#60a5fa,#2563eb);color:#fff;font-size:calc(var(--s) * .4);letter-spacing:-.2px;box-shadow:none;}
+.qa-rep{display:inline-flex;align-items:center;gap:6px;max-width:100%;vertical-align:middle;}
+.qa-rep .qa-nm{font-size:12px;color:#334155;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;}
+/* account circle: own picture + 📷 button on top of it */
+.qe105-av.qa-has{overflow:visible;}
+.qe105-av img.qa-me{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;background:#fff;}
+.qe105-foot{position:relative!important;}
+.qa-cam{position:absolute;z-index:3;margin:0;padding:0;border:0;border-radius:50%;background:transparent;cursor:pointer;}
+.qa-cam span{position:absolute;right:-5px;bottom:-5px;display:flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;background:#fff;color:#0f172a;font-size:10px;line-height:1;box-shadow:0 1px 3px rgba(15,23,42,.35);opacity:.9;}
+.qa-cam:hover{box-shadow:0 0 0 2px #93c5fd;}
+.qa-cam:hover span{opacity:1;}
+.qa-cam:focus-visible{outline:3px solid #93c5fd;outline-offset:2px;}
+.qa-menu{position:fixed;z-index:10050;display:flex;flex-direction:column;gap:2px;min-width:200px;padding:6px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 10px 28px rgba(15,23,42,.22);}
+.qa-menu button{min-height:34px;padding:6px 10px;border:0;border-radius:7px;background:transparent;color:#0f172a;font-size:14px;text-align:left;cursor:pointer;}
+.qa-menu button:hover,.qa-menu button:focus{background:#eff6ff;outline:none;}
+.qa-menu button:focus-visible{outline:3px solid #2563eb;outline-offset:-3px;}
+.qa-menu button.d{color:#b91c1c;}
+.qa-menu small{padding:4px 10px 2px;color:#475569;font-size:11.5px;}
+.qa-toast{position:fixed;left:16px;bottom:72px;z-index:10060;max-width:360px;padding:10px 14px;border-radius:10px;background:#0f172a;color:#fff;font-size:13px;line-height:1.5;box-shadow:0 8px 24px rgba(15,23,42,.3);}
+.qa-toast.err{background:#991b1b;}
+.qa-toast[hidden]{display:none;}
+#viewTracker thead th.qa-th{width:116px!important;}
+/* v195: pictures on other pages */
+.qa-av.qa-inl{display:inline-flex;vertical-align:middle;margin:0 6px 0 0;}
+.og-qe.qa-nodot > i{display:none!important;}
+.sh-owner-tab > b{display:inline-flex;align-items:center;}
+/* v195: login screen — white page, the blue login card is unchanged */
+html body #qe78Auth.qe78-auth{background:#ffffff!important;}
+html body #qe78Auth .qe78-ac{box-shadow:0 18px 50px rgba(15,23,42,.22),0 2px 8px rgba(15,23,42,.10)!important;}
+/* v195: change password dialog */
+.qa-pw-ov{position:fixed;inset:0;z-index:10070;display:grid;place-items:center;padding:16px;background:rgba(15,23,42,.45);}
+.qa-pw{width:min(380px,100%);display:flex;flex-direction:column;gap:6px;padding:20px 20px 16px;background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.3);color:#0f172a;}
+.qa-pw h3{margin:0;font-size:18px;}
+.qa-pw-sub{margin:0 0 6px;color:#475569;font-size:13px;}
+.qa-pw label{font-size:13.5px;font-weight:600;margin-top:4px;}
+.qa-pw label small{font-weight:400;color:#475569;}
+.qa-pw input[type=password],.qa-pw input[type=text]{min-height:40px;padding:6px 10px;border:1px solid #94a3b8;border-radius:8px;font-size:15px;}
+.qa-pw input:focus-visible{outline:3px solid #2563eb;outline-offset:1px;}
+.qa-pw .qa-pw-show{display:flex;align-items:center;gap:6px;font-weight:400;}
+.qa-pw-msg{min-height:20px;margin:2px 0 0;color:#b91c1c;font-size:13px;}
+.qa-pw-msg.good{color:#1d4ed8;}
+.qa-pw-act{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
+.qa-pw-act button{min-height:38px;padding:6px 14px;border-radius:9px;font-size:14px;cursor:pointer;}
+.qa-pw-cancel{border:1px solid #cbd5e1;background:#fff;color:#0f172a;}
+.qa-pw-ok{border:0;background:#2563eb;color:#fff;font-weight:700;}
+.qa-pw-ok:disabled{opacity:.6;cursor:wait;}
+.qa-pw-act button:focus-visible{outline:3px solid #93c5fd;outline-offset:2px;}
+/* v195 fixes: logo badge size inside small tabs, owner columns line up, 7 Mission photos */
+.qa-av{width:var(--s)!important;height:var(--s)!important;min-width:var(--s);font-size:calc(var(--s) * .44)!important;}
+.qa-av.qa-all{border-radius:28%!important;font-size:calc(var(--s) * .38)!important;font-weight:900!important;}
+.sh-owner-tab > b .qa-av{margin-right:6px;}
+#viewHoshin td.ow{text-align:left!important;white-space:nowrap;}
+#viewMission .ot-av.qa-photo{background-size:cover!important;background-position:center!important;color:transparent!important;text-shadow:none!important;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(15,23,42,.14);}
+i.qa-av{font-style:normal!important;padding:0!important;}
+
+/* 21) v196 (4-Dec-2026): one-click read-only login (guest-login-v196.js) */
+html body #qe78Auth .qg-row{display:flex;flex-direction:column;gap:4px;margin:8px 0 2px;}
+html body #qe78Auth .qg-guest{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:42px;padding:6px 12px;border:1px dashed rgba(147,197,253,.75);border-radius:10px;background:rgba(147,197,253,.10);color:#e0ecff;font-size:14.5px;font-weight:700;cursor:pointer;}
+html body #qe78Auth .qg-guest small{font-weight:500;color:#bcd2f5;font-size:12px;}
+html body #qe78Auth .qg-guest:hover{background:rgba(147,197,253,.20);}
+html body #qe78Auth .qg-guest:focus-visible,html body #qe78Auth .qg-card:focus-visible{outline:3px solid #fbbf24;outline-offset:2px;}
+html body #qe78Auth .qg-card .qe82-role{background:#16a34a!important;color:#fff!important;-webkit-text-fill-color:#fff!important;}
+html body #qe78Auth .qg-status{margin:0;font-size:12.5px;color:#bfdbfe;}
+html body #qe78Auth .qg-status.err{color:#fecaca;}
+html body #qe78Auth .qg-status[hidden]{display:none;}
+html.qg-anon #qaCam,html.qg-anon #qaMenu{display:none!important;}
+
+/* v198 (4-Dec-2026): pictures inside text lines — ☀️ วันนี้ / 📥 งานของฉัน (avatars-v198.js) */
+.qa-pp{display:inline-flex;align-items:center;vertical-align:middle;white-space:nowrap;max-width:100%;}
+.qa-pp .qa-av.qa-inl{margin:0 4px 0 0;}
+#viewMyWork .mw-user .qa-pp .qa-av.qa-inl{margin-right:6px;}
+
+/* v199 + v200 (4-Dec-2026): mascot → side-view concept car + logo, on a "road" along the top (car-v200.js) */
+html body #qe89Mascot.qc-on{left:var(--qc-x,auto)!important;top:2px!important;right:auto!important;bottom:auto!important;width:auto!important;min-height:0!important;}
+html body #qe89Mascot.qc-on.qc-driving{z-index:60!important;}   /* below the sidebar (#qe105Sb z 70) → drives under it */
+html body .qe89-mascot-btn.qc-btn{width:104px!important;height:auto!important;padding:0!important;display:flex!important;flex-direction:column;align-items:center;gap:0;cursor:pointer!important;}
+html body .qe89-mascot-btn.qc-btn svg.qc-svg{width:104px!important;height:44px!important;display:block;overflow:visible;}
+html body .qe89-mascot-btn.qc-btn .qc-logo{width:40px;height:auto;display:block;pointer-events:none;margin-top:-1px;}
+.qc-btn .qc-haz{opacity:0;}
+.qc-btn.qc-late .qc-haz{opacity:1;}
+.qc-btn .qc-spin{transform-box:fill-box;transform-origin:50% 50%;}
+@media (max-width:700px){html body .qe89-mascot-btn.qc-btn,html body .qe89-mascot-btn.qc-btn svg.qc-svg{width:84px!important;}html body .qe89-mascot-btn.qc-btn svg.qc-svg{height:36px!important;}html body .qe89-mascot-btn.qc-btn .qc-logo{width:32px;}}
+@media (prefers-reduced-motion:no-preference){
+  .qc-btn.qc-late .qc-haz{animation:qcBlink 1.6s ease-in-out infinite;}
+  #qe89Mascot.qc-driving .qc-spin{animation:qcSpin .45s linear infinite;}
+}
+@keyframes qcBlink{0%,100%{opacity:1}50%{opacity:.15}}
+@keyframes qcSpin{to{transform:rotate(-360deg)}}
+
+/* v201 (5-Dec-2026): "QE Navi" greeting bubble no longer covers the Today title bar.
+   Today page only: "☐ เฉพาะของฉัน" sits right after the title (left), not at the far right under the bubble. */
+@media (min-width:641px){
+  html body #viewToday .tx-bar>h1{flex:0 0 auto!important;}
+  html body #viewToday .tx-bar>label{margin-right:auto!important;}
+}
+
+/* v202 (5-Dec-2026): readable text — nothing below 12px (except avatar initials + SVG chart labels).
+   CSS only. No IDs, handlers, data, storage keys or Supabase touched. Roll back: point the <link> back to ui-system-v201.css.
+   A) Hoshin: the "line × activity" matrix gets the full row; "กำหนดถัดไป" moves above it as 2 side-by-side lists. */
+html body #viewHoshin .hs-v73-summary{grid-template-columns:1fr!important;}
+html body #viewHoshin .hs-v73-follow .hs-fc{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;}
+html body #viewHoshin .hs-v73-follow .hs-fh{font-size:12px!important;}
+html body #viewHoshin .hs-v73-follow .hs-fx{font-size:12px!important;line-height:1.35!important;}
+html body #viewHoshin .hs-v73-follow .hs-fd small,
+html body #viewHoshin .hs-v73-follow .hs-fx .l2{font-size:12px!important;}
+html body #viewHoshin .hs-v73-follow .hs-badge{font-size:12px!important;padding:1px 6px!important;}
+html body #viewHoshin .hs-v73-summary .ms-sub{font-size:12px!important;line-height:1.4!important;}
+/* matrix */
+html body #viewHoshin .hs-v73-matrix .hs-leg{font-size:12px!important;gap:6px 12px!important;line-height:1.3!important;}
+html body #viewHoshin .hs-v73-matrix .hs-leg i{width:22px!important;height:20px!important;font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hsx-bar,
+html body #viewHoshin .hs-v73-matrix .hsx-filter{font-size:12px!important;gap:6px 8px!important;padding:6px 8px!important;}
+html body #viewHoshin .hs-v73-matrix .hsx-bar b,
+html body #viewHoshin .hs-v73-matrix .hsx-filter b{font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hsx-bar select,
+html body #viewHoshin .hs-v73-matrix .hsx-filter select{font-size:12px!important;min-height:30px!important;max-width:190px!important;}
+html body #viewHoshin .hs-v73-matrix .hsx-bar .btn-g,
+html body #viewHoshin .hs-v73-matrix .hsx-filter .btn-g{font-size:12px!important;min-height:30px!important;padding:4px 10px!important;}
+html body #viewHoshin .hs-v73-matrix .hsx-hint{font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-mx{font-size:13px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-mx th,
+html body #viewHoshin .hs-v73-matrix .hs-mx td{font-size:13px!important;line-height:1.35!important;padding:5px 4px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-mx th{font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-mx th small{font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-mx td.ln{font-size:13px!important;font-weight:800;}
+html body #viewHoshin .hs-v73-matrix .hs-mx td.ow{font-size:12px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-c{width:32px!important;height:24px!important;font-size:13px!important;}
+html body #viewHoshin .hs-v73-matrix .hs-ngc{font-size:12px!important;min-width:24px!important;padding:1px 6px!important;}
+/* rest of the Hoshin page (overview, timeline key, chips) */
+html body #viewHoshin .hs-key-help,
+html body #viewHoshin .hs-v73-timeline .hs-key-help,
+html body #viewHoshin .ov-quick small,
+html body #viewHoshin .ov-color-key,
+html body #viewHoshin .hs-v73-timeline .hs-timeline-key,
+html body #viewHoshin .ov-linebar .ot-chip,
+html body #viewHoshin .ov-actions .btn-g,
+html body #viewHoshin .ov-pbar .ot-chip,
+html body #viewHoshin .ov-pbar .ov-pl,
+html body #viewHoshin .ov-who,
+html body #viewHoshin .ov-own .ov-pe,
+html body #viewHoshin .ov-link{font-size:12px!important;}
+html body #viewHoshin .hs-v73-timeline .hs-key b{font-size:13px!important;}
+html body #viewHoshin small{font-size:12px!important;}
+html body #viewHoshin .ot-chips .ot-chip,
+html body #viewHoshin .ot-navr .btn-g,
+html body #viewHoshin .hs-ap span,
+html body #viewHoshin .hs-badge,
+html body #viewHoshin .hs-key,
+html body #viewHoshin .hsx-ar{font-size:12px!important;}
+@media (max-width:820px){
+  html body #viewHoshin .hs-v73-follow .hs-fc{grid-template-columns:1fr!important;}
+  html body #viewHoshin .hs-v73-matrix .ms-ng{overflow-x:auto!important;}
+  html body #viewHoshin .hs-v73-matrix .hs-mx{table-layout:auto!important;min-width:720px!important;}
+  html body #viewHoshin .hs-v73-matrix .hs-mx td.ln,
+  html body #viewHoshin .hs-v73-matrix .hs-mx td.ow{overflow:visible!important;text-overflow:clip!important;white-space:nowrap!important;}
+}
+
+/* B) other pages: 11–11.5px labels → 12px */
+html body #viewTracker .tag,
+html body #viewToday .tx-src,
+html body #viewMyWork .pl-lb,
+html body #viewMyWork .mw-badge,
+html body #viewMyWork .mw-note,
+html body #viewMyWork small,
+html body #viewMeet .mg-flag,
+html body #viewMission .ot-chip,
+html body #viewMission .btn-g,
+html body #viewMission .btn-p,
+html body #viewMainJobs small,
+html body #viewMainJobs .m179-eyebrow,
+html body #viewMainJobs .m179-sub,
+html body #viewSheet small{font-size:12px!important;}
+/* B2) selectors found by the real-page scan: Tracker table tags, My Work badges, Main Jobs counters, Mission note */
+html body #tb .tag,
+html body #mwList .mw-badge,
+html body #mjeSumA .mj-k small,
+html body #viewMission .ms-sub,
+html body #qe126MonBtn .qe126-chev{font-size:12px!important;}
+/* B3) same elements, but add-on scripts inject <style> rules with 11.5px !important → match their selectors + "html body" */
+html body #tb .tk-due .tag,
+html body #tb .tk-due [class*="tag"],
+html body #tb .tk-due [class*="badge"],
+html body #viewMyWork .mw-card .mw-badge,
+html body #viewMainJobs .mj-grid > .mj-card.m175-pcr > .mj-k3 .mj-k small{font-size:12px!important;}
+
+/* ===== v203: visible focus on the QE AI question box =====
+   #qeAiQuestion has outline:0 (v19x) and its composer only changed to a faint
+   border. Show a clear blue ring (>=3:1 contrast) while the box has focus. */
+html body #qeAiOv .fx-composer:focus-within{border-color:#2563eb!important;box-shadow:0 0 0 3px rgba(37,99,235,.55),0 2px 14px rgba(31,30,29,.10)!important;}
+@media (forced-colors:active){html body #qeAiOv #qeAiQuestion:focus{outline:2px solid CanvasText!important;}}
+
+/* ===== v204: last small text (sidebar + QE AI bar) and Tracker step buttons ===== */
+/* Sidebar: group labels, count badges, subtitle, Ctrl K hint, user status -> 12px */
+html body #qe105Sb .qe105-gl,html body #qe105Sb .qe105-bd,html body #qe105Sb .qe105-sub small,html body #qe105Sb .qe105-kbd,html body #qe105Sb .qe105-us{font-size:12px!important;}
+html body #qe105Sb .qe105-us,html body #qe105Sb .qe105-sub small{overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;}
+/* QE AI panel: copy/status/note/hint/label hint -> 12px */
+html body #qeAiOv .qeai-md .qeai-in .qeai-bar #qeAiCopy,html body #qeAiOv .qeai-md .qeai-in .qeai-bar #qeAiStatus,html body #qeAiOv .qeai-md .qeai-in .qeai-bar .fx-ai-hint,html body #qeAiOv .qeai-md .qeai-in .qeai-note .qeai-note-short,html body #qeAiOv .qeai-md .qeai-in .qeai-note .qeai-note-more,html body #qeAiOv .qeai-md .qeai-in .qeai-label small,html body #qeAiOv .qeai-log .qeai-ft .qeai-sm{font-size:12px!important;}
+/* Tracker step history: delete (x) / undo (↶) buttons were 24x21 and close together.
+   Make them at least 24x24 (WCAG 2.5.8) with more space so "delete" is not hit by mistake. */
+html body .stp .stx,html body .stx{display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:24px!important;min-height:24px!important;padding:2px 8px!important;margin:2px 0 2px 8px!important;box-sizing:border-box!important;vertical-align:middle!important;line-height:1!important;white-space:nowrap!important;}
+html body .stx:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important;}
+
+/* ===== v205: edit dialog subtitle shows 2 lines instead of 1 (Thai text was cut) ===== */
+html body .qe134-sub{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2!important;-webkit-box-orient:vertical!important;overflow:hidden!important;text-overflow:clip!important;overflow-wrap:anywhere!important;}
+
+/* ===== v206: search palette close button + result count ===== */
+html body .nv-ov.pal .nv-pi .qe206-x{flex:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;min-width:32px!important;min-height:32px!important;margin-left:6px!important;padding:0 8px!important;border:1px solid var(--line,#d6d3c8)!important;border-radius:8px!important;background:transparent!important;color:inherit!important;font-size:14px!important;line-height:1!important;cursor:pointer!important;}
+html body .nv-ov.pal .nv-pi .qe206-x:hover{background:rgba(127,127,127,.12)!important;}
+html body .nv-ov.pal .nv-pi .qe206-x:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important;}
+html body .nv-ov.pal .qe206-cnt{padding:6px 14px!important;font-size:12px!important;line-height:1.4!important;opacity:.8!important;border-top:1px solid var(--line,rgba(127,127,127,.2))!important;}
+
+/* ===== v207: QE DocHub links in the tools menu (anchors look like the menu buttons) ===== */
+html body #nvMenu .qe207-doc a.nv-mi{text-decoration:none!important;color:var(--txt)!important;box-sizing:border-box!important;}
+html body #nvMenu .qe207-doc a.nv-mi:hover{background:var(--soft2)!important;}
+html body #nvMenu .qe207-doc a.nv-mi:focus-visible{outline:2px solid var(--pri,#2563eb)!important;outline-offset:2px!important;}
+
+/* ===== v208: report schedule rows — hide the weekday / month pickers that do not match the chosen frequency.
+   #xrMod .xr-row .xr-dd{display:flex} (executive-report-v98) overrode the [hidden] attribute. ===== */
+html body #xrMod .xr-row [data-show][hidden]{display:none!important;}
+html body #xrMod .xr-tabs [role="tab"]:focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important;}
+
+/* ===== v211: Main QE Jobs — (1) tab chips never wrap to a 2nd row (page scrollbar appearing made the row 15px narrower and the
+   last chip dropped down on long tabs); (2) PV table model name stays readable on hover / focus / drag
+   (body.neo tbody tr:hover td repainted the navy cell near-white while the text stayed white); (3) hide-model checkbox. ===== */
+html body #viewMainJobs .ot-chips{flex-wrap:nowrap!important;gap:4px!important;justify-content:space-between!important;overflow-x:auto!important;scrollbar-width:thin;}
+html body #viewMainJobs .ot-chip{flex:0 0 auto!important;padding:6px 9px!important;font-size:12.5px!important;white-space:nowrap!important;}
+html body #viewMainJobs .mj-pv tbody tr:hover td.mn,
+html body #viewMainJobs .mj-pv tbody tr:focus-within td.mn,
+html body #viewMainJobs .mj-pv tbody tr.pv-dragging td.mn,
+html body #viewMainJobs .mj-pv tbody td.mn:hover{background:#002060!important;color:#fff!important;opacity:1!important;filter:none!important;}
+html body #viewMainJobs .mj-pv tbody td.mn:hover{background:#0a2f7a!important;}
+html body #viewMainJobs .mj-pv tbody td.mn>span:not(.pv-ord):not(.npf-open){color:#fff!important;}
+html body #viewMainJobs .mj-pv tbody tr.pv-dragging td.mn{outline:2px dashed #9db8ff!important;outline-offset:-3px!important;}
+html body #viewMainJobs .qe211-hide{display:flex!important;align-items:center;gap:5px;min-height:24px;margin-top:4px;font-size:12px!important;font-weight:600;color:#cfe0ff!important;cursor:pointer;}
+html body #viewMainJobs .qe211-hide input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#f59e0b;}
+html body #viewMainJobs .qe211-hide:focus-within{outline:2px solid #9db8ff!important;outline-offset:1px!important;border-radius:4px;}
+html body #viewMainJobs .qe211-showall{min-height:28px;font-size:12.5px!important;}
+html body #viewMainJobs .qe211-showall[hidden]{display:none!important;}
+html body #viewMainJobs .qe211-hid{display:none!important;}
+html body #viewMainJobs .mj-pv td.mn .pv-ord.qe211-ord{position:static!important;display:flex!important;opacity:1!important;margin:4px 0 0!important;gap:0!important;top:auto!important;right:auto!important;}
+html body.qe-ro #viewMainJobs .mj-pv td.mn .pv-ord.qe211-ord{display:flex!important;}
+html body #viewMainJobs .qe211-ord .qe211-hide{margin-top:0!important;}
+
+/* ===== v213: (1) Dashboard chart labels >= 12px; (2) Report dialog: header + tabs stay visible, panels scroll inside;
+   (3) date picker input that replaces the day / month / year dropdowns (the dropdowns stay in the DOM, hidden, as the source of truth). ===== */
+html body #qeDash .qd-chart{overflow-x:auto!important;}
+html body #qeDash #qdBar svg{min-width:800px;}
+html body #qeDash #qdPareto svg{min-width:800px;}
+html body #qeDash #qdTrend svg{min-width:360px;}
+html body #qeDash #qdBar svg text,html body #qeDash #qdPareto svg text{font-size:12px!important;}
+html body #qeDash #qdTrend svg text{font-size:13.5px!important;}
+
+html body #xrMod .xr-b{display:flex!important;flex-direction:column!important;overflow:hidden!important;position:relative!important;}
+html body #xrMod .xr-b>.xr-x{position:absolute!important;top:8px!important;right:10px!important;float:none!important;z-index:3;min-width:32px;min-height:32px;}
+html body #xrMod .xr-b>h3{padding-right:40px!important;}
+html body #xrMod .xr-b>h3,html body #xrMod .xr-b>.xr-s,html body #xrMod .xr-b>.xr-st,html body #xrMod .xr-b>.xr-tabs{flex:none!important;}
+html body #xrMod .xr-b>[id^="xrPanel-"]:not([hidden]){flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;padding-right:4px;}
+html body #xrMod .xr-b>[id^="xrPanel-"][hidden]{display:none!important;}
+
+html body .dsel.qe213-hid{display:none!important;}
+html body input.qe213-date{min-height:34px;padding:6px 8px;border-radius:8px;border:1px solid var(--line,#cbd5e1);background:var(--inp,#fff);color:inherit;font:inherit;max-width:100%;}
+html body input.qe213-date:focus-visible{outline:2px solid var(--pri,#2563eb);outline-offset:2px;}
+
+/* ===== v218: left menu — the "ประชุม" item must not blink. core hides its (invisible) source button #tabG and another module shows it
+   again; the sidebar mirrored each flip, so the item vanished and came back after every click and the whole menu jumped 45px.
+   (Before quiet-dom-v217 the flips happened inside one frame, so they were never painted.) The item is always meant to be visible. ===== */
+html body #qe105Sb .qe105-it[aria-label^="ประชุม"][hidden]{display:flex!important;}
+
+/* ===== v219: "someone else has this page open" notice (bottom centre, does not cover the menu or toolbars) ===== */
+html body .qe219-pres{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:10px;max-width:min(640px,calc(100vw - 24px));padding:8px 10px 8px 14px;border-radius:999px;background:#FFF7ED;color:#9A3412;border:2px solid #F59E0B;box-shadow:0 6px 18px rgba(0,0,0,.18);font-size:13px;font-weight:700;line-height:1.35;}
+html body .qe219-pres[hidden]{display:none!important;}
+html body .qe219-x{flex:none;min-width:28px;min-height:28px;border:0;border-radius:999px;background:transparent;color:inherit;font-size:14px;cursor:pointer;}
+html body .qe219-x:focus-visible{outline:2px solid #9A3412;outline-offset:1px;}
+
+/* ===== v225: phone layout (up to 600px). Tablets and PC are not affected. Helpers: mobile-tracker-v225.js ===== */
+.qe225-nav,.qe225-f,.qe225-more{display:none;}
+@media (max-width:600px){
+  html body #viewTracker .tk-bar{flex-direction:row!important;gap:8px!important;align-items:center!important;margin-bottom:8px!important;}
+  html body #viewTracker .tk-tabs{flex:1 1 auto!important;min-width:0!important;overflow-x:auto!important;}
+  html body #viewTracker .tk-add{flex:0 0 auto!important;width:auto!important;margin:0!important;padding:8px 12px!important;font-size:14px!important;}
+  /* status chips: one swipeable row */
+  html body #viewTracker .tk-fb{padding:8px!important;margin-bottom:8px!important;}
+  html body #viewTracker .tk-seg{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;gap:6px!important;scrollbar-width:none;}
+  html body #viewTracker .tk-seg>*{flex:0 0 auto!important;}
+  html body #viewTracker .tk-seg-l{display:none!important;}
+  html body #viewTracker .qe225-f{display:block!important;width:100%;min-height:40px;margin:0 0 8px;border-radius:10px;border:1px solid var(--line,#cbd5e1);background:var(--card,#fff);color:inherit;font:inherit;font-weight:700;font-size:14px;}
+  html body #viewTracker:not(.qe225-open) .tk-opt,
+  html body #viewTracker:not(.qe225-open) .tools,
+  html body #viewTracker:not(.qe225-open) #bkBar{display:none!important;}
+  /* compact task card */
+  html body #viewTracker table thead{display:none!important;}
+  html body #viewTracker table tbody tr[data-id]{display:grid!important;grid-template-columns:auto 1fr!important;grid-template-areas:"due who" "prob prob" "date date" "cm cm" "st st" "act act"!important;gap:2px 10px!important;padding:10px 12px!important;margin-bottom:8px!important;}
+  html body #viewTracker table tbody tr[data-id]>td{display:block!important;padding:0!important;border:0!important;width:auto!important;min-width:0!important;text-align:left!important;}
+  html body #viewTracker table tbody tr[data-id]>td::before{content:none!important;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(5){grid-area:due;align-self:center;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(5) .tk-due{display:flex;gap:6px;align-items:center;font-size:12.5px;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(5) .tk-due>div{margin:0!important;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(2){grid-area:who;justify-self:end;align-self:center;font-size:13px;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(3){grid-area:prob;font-size:15px;font-weight:700;line-height:1.4;margin:4px 0!important;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(1){grid-area:date;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(4){grid-area:cm;font-size:14px;line-height:1.45;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(6){grid-area:st;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(7){grid-area:act;margin-top:6px!important;}
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x)>td:nth-child(1),
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x)>td:nth-child(4),
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x)>td:nth-child(6){display:none!important;}
+  html body #viewTracker tbody tr[data-id].qe225-x>td:nth-child(1)::before{content:"แจ้งเมื่อ "!important;font-size:12px;color:var(--mut,#64748b);}
+  html body #viewTracker tbody tr[data-id].qe225-x>td:nth-child(3) .tk-clamp,
+  html body #viewTracker tbody tr[data-id].qe225-x>td:nth-child(4) .tk-clamp{-webkit-line-clamp:unset!important;display:block!important;max-height:none!important;overflow:visible!important;}
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x)>td:nth-child(3) .tk-clamp{display:-webkit-box!important;-webkit-line-clamp:2!important;-webkit-box-orient:vertical;overflow:hidden!important;}
+  html body #viewTracker tbody tr[data-id] .tk-row{flex-wrap:wrap!important;gap:6px!important;}
+  html body #viewTracker tbody tr[data-id] .tk-row>*{min-height:36px;}
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x) .tk-row>[data-qe-fn="edit"],
+  html body #viewTracker tbody tr[data-id]:not(.qe225-x) .tk-row>.tk-more{display:none!important;}
+  html body #viewTracker tbody tr[data-id] .qe225-more{display:inline-flex!important;align-items:center;margin-left:auto!important;}
+  /* bottom bar */
+  html body .qe225-nav{display:flex!important;position:fixed;left:0;right:0;bottom:0;z-index:290;background:var(--card,#fff);border-top:1px solid var(--line,#cbd5e1);box-shadow:0 -4px 14px rgba(0,0,0,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom));}
+  html body .qe225-nb{flex:1;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:0;border-radius:10px;background:transparent;color:var(--mut,#475569);font:inherit;font-size:18px;}
+  html body .qe225-nb small{font-size:12px;font-weight:700;}
+  html body .qe225-nb.on{background:var(--pri,#4f46e5);color:#fff;}
+  html.qe225-m body{padding-bottom:76px!important;}
+  html.qe225-m body #cbPill{bottom:calc(66px + env(safe-area-inset-bottom))!important;font-size:12.5px;}
+  html.qe225-m body .qe219-pres{bottom:calc(122px + env(safe-area-inset-bottom))!important;}
+  /* floating buttons step aside while scrolling down */
+  html.qe225-away body #qeAiFab,html.qe225-away body #qeChatHubFab,html.qe225-away body #qe89Mascot,html.qe225-away body #qe89MascotRestore{opacity:0!important;pointer-events:none!important;}
+}
+/* v225: use the full phone width, keep view tabs and "+ add" on one row */
+@media (max-width:600px){
+  html.qe225-m body main,html.qe225-m body #viewTracker{box-sizing:border-box!important;}
+  html.qe225-m body{padding-left:8px!important;padding-right:8px!important;}
+  html.qe225-m body main#qeMain.wrap{padding-left:0!important;padding-right:0!important;}
+  html body #viewTracker .tk-bar{flex-wrap:nowrap!important;}
+  html body #viewTracker .tk-grow{display:none!important;}
+  html body #viewTracker .tk-tabs{flex:1 1 0!important;width:auto!important;}
+  html body #viewTracker .tk-tab{flex:0 0 auto!important;padding-left:10px!important;padding-right:10px!important;}
+}
+
+/* ===== v226: phone layout part 2 (up to 600px). Helpers: mobile-v226.js ===== */
+@media (max-width:600px){
+  /* Tracker: keep rows hidden by the filters hidden (v225 grid rule overrode them) */
+  html body #viewTracker table tbody tr[data-id][style*="display: none"],
+  html body #viewTracker table tbody tr[data-id][style*="display:none"]{display:none!important;}
+  /* Tracker: sort cards by due date (order set by mobile-v226.js) */
+  html.qe225-m body #viewTracker table tbody{display:flex!important;flex-direction:column!important;}
+  html body #viewTracker tbody tr[data-id]>td:nth-child(7){margin-top:4px!important;}
+  html body #viewTracker tbody tr[data-id] .tk-row>*{min-height:36px!important;}
+  html body #viewTracker tbody tr[data-id] .qe225-more{min-height:36px!important;height:36px;padding:4px 12px!important;}
+  /* the bottom bar has "เมนู", so the floating ☰ at the top is not needed on phones */
+  html.qe225-m body #qe105Burger{display:none!important;}
+  /* solid bottom bar (nothing shows through) */
+  html body .qe225-nav{background:#fff!important;backdrop-filter:none!important;}
+  /* Meeting: compact card  [① 10:00–11:00 ......... ✎ ⋯] / title (2 lines) / 📍 room · badges / people */
+  html body #viewMeet .mg-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"t ac" "ti ti" "room sub" "who who"!important;gap:2px 8px!important;padding:6px 8px 6px 34px!important;min-height:0!important;align-items:center!important;}
+  html body #viewMeet .mg-row .mg-mid{display:contents!important;}
+  html body #viewMeet .mg-row>.mg-sel{position:absolute!important;left:6px!important;top:8px!important;margin:0!important;}
+  html body #viewMeet .mg-row .mg-t{grid-area:t!important;display:flex!important;align-items:center!important;gap:4px!important;padding:0!important;border:0!important;white-space:nowrap;}
+  html body #viewMeet .mg-row .mg-t b{font-size:14px!important;}
+  html body #viewMeet .mg-row .mg-t span{font-size:13px!important;}
+  html body #viewMeet .mg-row .mg-t span::before{content:"– ";}
+  html body #viewMeet .mg-row .mg-t small{display:none!important;}
+  html body #viewMeet .mg-row .mg-t[data-qe226-n]::before{content:attr(data-qe226-n);display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border-radius:99px;background:var(--pri,#4f46e5);color:#fff;font-size:12px;font-weight:700;}
+  html body #viewMeet .mg-row .mg-ti{grid-area:ti!important;display:block!important;padding:0!important;border:0!important;font-size:14px!important;font-weight:700!important;line-height:1.35!important;text-align:left!important;}
+  html body #viewMeet .mg-row .mg-ti .m165-tx{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  html body #viewMeet .mg-row .m162-room{grid-area:room!important;padding:0!important;border:0!important;min-width:0;}
+  html body #viewMeet .mg-row .m162-room .mg-room{height:28px!important;min-height:0!important;font-size:12.5px!important;}
+  html body #viewMeet .mg-row .mg-sub{grid-area:sub!important;padding:0!important;border:0!important;justify-content:flex-end!important;}
+  html body #viewMeet .mg-row .mg-sub>*{font-size:12px!important;}
+  html body #viewMeet .mg-row .mg-sub>span:not([class]):first-child{display:none!important;}
+  html body #viewMeet .mg-row .m162-room,html body #viewMeet .mg-row .mg-sub{min-height:0!important;margin:0!important;}
+  html body #viewMeet .mg-row .mg-who{grid-area:who!important;display:flex!important;flex-wrap:wrap!important;gap:4px!important;padding:2px 0 0!important;border:0!important;}
+  html body #viewMeet .mg-row .mg-who .mg-ch{min-height:30px!important;padding:2px 10px!important;font-size:13px!important;}
+  html body #viewMeet .mg-row .m162-ac,html body #viewMeet .mg-row .mg-ac{grid-area:ac!important;padding:0!important;border:0!important;justify-content:flex-end!important;}
+  html body #viewMeet .mg-row .m162-ac>*{min-width:32px;min-height:32px;}
+  /* Meeting timeline: numbers instead of cut-off titles */
+  html body #viewMeet .mg-tl-b[data-qe226-n]{font-size:0!important;display:flex!important;align-items:center!important;justify-content:center!important;padding:0!important;}
+  html body #viewMeet .mg-tl-b[data-qe226-n]::before{content:attr(data-qe226-n);font-size:12px;font-weight:700;}
+}
+
+/* ===== v227: one "hide Done" switch (all screens). Helper: done-toggle-v227.js ===== */
+html body #viewTracker .tk-s[data-k="hide"]{display:none!important;}
+html body #viewTracker label:has(>#uxHide){display:none!important;}
+html body #viewTracker .qe227-hide{display:inline-flex;align-items:center;gap:6px;min-height:32px;margin:6px 0 0;font-size:13px;font-weight:600;cursor:pointer;}
+html body #viewTracker .qe227-hide input{width:18px;height:18px;margin:0;}
+
+/* ===== v228: "loading latest data" cover (sync-guard-v228.js). Static, no animation ===== */
+.qe228-veil{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.35);}
+.qe228-box{max-width:86vw;padding:16px 22px;border-radius:14px;background:#fff;color:#1e293b;font-size:15px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:center;}
+
+/* ===== v230: sync-guard notes ===== */
+.qe230-why{display:block;margin-top:4px;font-size:12px;color:#b45309;}
+.qe230-line{position:fixed;left:8px;right:8px;top:8px;z-index:2147482000;display:flex;gap:8px;align-items:center;padding:10px 12px;border-radius:12px;background:#fef3c7;color:#78350f;border:1px solid #f59e0b;font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.15);}
+.qe230-line button{flex:0 0 auto;min-height:32px;padding:4px 12px;border-radius:8px;border:1px solid #b45309;background:#fff;color:#78350f;font:inherit;}
+
+/* ===== v231: quick update panel (#job=<id> from the LINE card) + "อัปเดตทีละงาน" button (#who=) ===== */
+html body .qe231-back{position:fixed!important;inset:0!important;z-index:10050!important;background:rgba(15,23,42,.45)!important;display:flex!important;align-items:flex-end!important;justify-content:center!important;padding:12px 12px max(12px,env(safe-area-inset-bottom))!important}
+@media (min-width:601px){html body .qe231-back{align-items:center!important}}
+html body .qe231-box{background:#fff!important;color:#0f172a!important;width:100%!important;max-width:460px!important;max-height:calc(100vh - 24px)!important;overflow:auto!important;border-radius:16px!important;padding:16px!important;box-shadow:0 20px 50px rgba(15,23,42,.3)!important;font-size:14px!important;line-height:1.5!important}
+html body .qe231-hd{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;margin-bottom:6px!important}
+html body .qe231-hd h2{margin:0!important;font-size:17px!important;font-weight:700!important;color:#1e3a8a!important}
+html body .qe231-x{min-width:40px!important;min-height:40px!important;border:0!important;border-radius:10px!important;background:#f1f5f9!important;color:#334155!important;font-size:16px!important;cursor:pointer!important}
+html body .qe231-meta{font-size:13px!important;color:#475569!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important}
+html body .qe231-tag{display:inline-block!important;padding:1px 8px!important;border-radius:999px!important;font-size:12px!important;font-weight:700!important}
+html body .qe231-tag.late{background:#fee2e2!important;color:#b91c1c!important}
+html body .qe231-tag.today{background:#ffedd5!important;color:#c2410c!important}
+html body .qe231-tag.soon{background:#fef9c3!important;color:#a16207!important}
+html body .qe231-tag.ok{background:#dcfce7!important;color:#15803d!important}
+html body .qe231-issue{margin:8px 0 4px!important;font-size:15px!important;font-weight:600!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important}
+html body .qe231-cm{font-size:13px!important;color:#334155!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;max-height:7.5em!important;overflow:auto!important}
+html body .qe231-acts{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;margin-top:12px!important}
+html body .qe231-b{min-height:44px!important;border-radius:12px!important;font-size:15px!important;font-weight:700!important;cursor:pointer!important;border:1px solid #cbd5e1!important;background:#fff!important;color:#1e293b!important}
+html body .qe231-b.done{background:#16a34a!important;border-color:#16a34a!important;color:#fff!important}
+html body .qe231-b.rev{color:#6d28d9!important;border-color:#c4b5fd!important;background:#f5f3ff!important}
+html body .qe231-b.edit{grid-column:1/-1!important}
+html body .qe231-pg{display:flex!important;flex-direction:column!important;justify-content:center!important;gap:2px!important;font-size:12px!important;color:#475569!important}
+html body .qe231-pg select{min-height:44px!important;border-radius:12px!important;border:1px solid #cbd5e1!important;font-size:15px!important;padding:0 8px!important;background:#fff!important;color:#0f172a!important}
+html body .qe231-next{display:block!important;width:100%!important;margin-top:10px!important;min-height:40px!important;border:0!important;border-radius:12px!important;background:#eef2ff!important;color:#3730a3!important;font-size:14px!important;font-weight:700!important;cursor:pointer!important}
+html body .qe231-box button:focus-visible,html body .qe231-box select:focus-visible,html body .qe231-who button:focus-visible{outline:3px solid #2563eb!important;outline-offset:2px!important}
+html body .qe231-who{display:flex!important;gap:6px!important;align-items:center!important;margin:6px 0!important}
+html body .qe231-go{flex:1!important;min-height:44px!important;border:0!important;border-radius:12px!important;background:#4f46e5!important;color:#fff!important;font-size:15px!important;font-weight:700!important;cursor:pointer!important}
+html body .qe231-wx{min-width:44px!important;min-height:44px!important;border:1px solid #cbd5e1!important;border-radius:12px!important;background:#fff!important;color:#475569!important;cursor:pointer!important}
+@media (min-width:601px){html body .qe231-who{max-width:420px!important}}
