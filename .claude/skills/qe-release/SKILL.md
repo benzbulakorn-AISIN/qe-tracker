@@ -39,17 +39,28 @@ for f in ui-system-vNNN.css <feature>-vNNN.js; do echo "$f sha384-$(openssl dgst
 - If a child of core changed (mainjobs / mission / hoshin / report): update its
   hash inside `core-v125.min.js` first, then the core hash in `index.html`.
   Order: child file -> core -> index.html.
-- Verify every hash in index.html matches the file on disk:
+- Verify EVERY hash (all ~60 tags in index.html, any attribute order, plus the child SRI inside core):
 ```bash
-grep -o 'src="[^"]*" integrity="[^"]*"\|href="[^"]*" integrity="[^"]*"' index.html | while read -r l; do
-  f=$(echo "$l" | sed -E 's/^(src|href)="([^"?]*).*/\2/'); h=$(echo "$l" | sed -E 's/.*integrity="sha384-([^"]*)".*/\1/')
-  [ -f "$f" ] && [ "$(openssl dgst -sha384 -binary "$f" | openssl base64 -A)" != "$h" ] && echo "MISMATCH $f"
-done; echo done
+python .claude/skills/qe-release/sri_check.py
 ```
+  Expected: `checked N files ... -> bad 0`. (An old grep one-liner only matched tags where
+  `integrity` came right after `src`, i.e. 10 of 58 - do not use it.)
+
+### 3b. Cache-bust when an EXISTING file name changes content (core / core children)
+Add-on files get a new name each version, but `core-v125.min.js` and its children keep their names.
+GitHub Pages lets browsers cache them ~10 min, so right after deploy a browser can get the NEW
+index.html with the OLD cached core -> SRI mismatch -> core blocked -> page stuck with top tabs,
+0 counts and an empty table (happened after v233, 12-Dec; fixed itself after ~10 min).
+So whenever core (or a child) changes:
+- index.html: `src="core-v125.min.js?v=NNN"` (keep the same integrity attribute rules).
+- child changed: in core's loader map use `src:"mainjobs-v98.min.js?v=NNN"` (same for mission / hoshin / report).
+- service-worker `SHELL`: use the same `"./core-v125.min.js?v=NNN"` string (offline cache matches the exact URL).
+- Run `sri_check.py` (it strips `?v=` when reading local files).
 
 ## 4. service-worker-v98.js
 - `var CACHE = "qe-elec-tracker-vNNN-shell-1";`
 - Add new files to the `SHELL` list, replace the old ui-system CSS name.
+- If 3b applied: update the `?v=` entries too.
 
 ## 5. Checks
 - LF only: `grep -lP '\r$' index.html service-worker-v98.js ui-system-vNNN.css <feature>-vNNN.js` -> no output.
