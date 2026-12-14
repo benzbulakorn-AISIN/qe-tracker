@@ -76,7 +76,7 @@
     ".qe134-md form{display:flex!important;flex-direction:column!important;flex:1 1 auto;min-height:0;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}",
     ".qe134-hd{padding:16px 20px 10px;border-bottom:1px solid var(--line,#cbd5e1)}",
     ".qe134-hd h3{margin:0;font-size:19px;line-height:1.3;color:var(--txt,#1e293b)}",
-    ".qe134-sub{margin-top:2px;font-size:13px;color:var(--mut,#64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+    ".qe134-sub{margin-top:2px;font-size:13px;color:var(--mut,#64748b);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}",
     ".qe134-body{flex:1 1 auto;min-height:0;overflow:auto;padding:14px 20px 8px}",
     ".qe134-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}",
     ".qe134-f{min-width:0}",
@@ -216,7 +216,8 @@
     $("qe134Reason").value = "";
     $("qe134Remark").value = it.remark || "";
 
-    $("qe134Sub").textContent = clip(String(it.issue || "").split("\n")[0], 90) + "  · ID " + id;
+    $("qe134Sub").textContent = "ID " + id + " · " + String(it.issue || "").split("\n")[0];
+    $("qe134Sub").title = String(it.issue || "");
     var revs = Array.isArray(it.revs) ? it.revs : [];
     $("qe134DueH").textContent = due ? ("ปัจจุบัน " + fmtD(due) + (revs.length ? " (Rev." + revs.length + ") · Due เดิม " + fmtD(it.due) : "")) : "ยังไม่มี Due Date";
     var ol = $("qe134Hist"); ol.textContent = "";

@@ -82,6 +82,7 @@
     ".tx-chips{display:flex;flex-wrap:wrap;gap:6px}",
     ".tx-chip{min-height:34px;padding:4px 12px;border:1px solid var(--line);border-radius:99px;background:transparent;color:var(--txt);font-size:13px;font-weight:700;cursor:pointer}",
     ".tx-chip.on{background:var(--pri);border-color:var(--pri);color:var(--on-pri,#fff)}",
+    ".tx-it.tx-hit:focus-visible{outline:3px solid #be185d;outline-offset:-2px}",
     ".tx-chip:focus-visible{outline:3px solid var(--ring,#93c5fd);outline-offset:2px}",
     ".tx-list .td-it{grid-template-columns:96px minmax(0,1fr) auto;min-height:44px;padding:4px}",
     ".tx-list .td-dt{font-size:13px;padding:5px 4px}",
@@ -142,7 +143,9 @@
 
   /* ---------- รวบรวมรายการจากข้อมูลที่ core คำนวณแล้ว ---------- */
   function rowHtml(r) {
-    return '<div class="td-it tx-it" ' + r.attrs + ' data-tx-src="' + r.src + '">' +
+    /* แถวที่ไม่มีปุ่มของตัวเอง ต้องกดด้วยคีย์บอร์ดได้ */
+    var hit = !r.btns;
+    return '<div class="td-it tx-it' + (hit ? " tx-hit" : "") + '" ' + r.attrs + ' data-tx-src="' + r.src + '"' + (hit ? ' tabindex="0" role="button"' : "") + '>' +
       '<div class="td-dt ' + r.w.c + '">' + esc(r.w.t) + "</div>" +
       '<div class="td-tx"><b title="' + esc(r.full || "") + '"><span class="tx-src">' + esc(r.label) + "</span>" + r.title + "</b><small>" + r.sub + "</small></div>" +
       '<div class="td-ac">' + (r.btns || '<span class="tx-go" aria-hidden="true">เปิด ›</span>') + "</div></div>";
@@ -214,7 +217,8 @@
     var h = D.createElement("h1"); h.textContent = h1 ? (h1.textContent || "").replace(/วัน(จันทร์|อังคาร|พุธ|พฤหัสบดี|ศุกร์|เสาร์|อาทิตย์)/, function (m, d) { return { "จันทร์": "จ.", "อังคาร": "อ.", "พุธ": "พ.", "พฤหัสบดี": "พฤ.", "ศุกร์": "ศ.", "เสาร์": "ส.", "อาทิตย์": "อา." }[d]; }) : "☀️ วันนี้";
     bar.appendChild(h);
     var menu = D.createElement("details"); menu.className = "tx-menu";
-    menu.innerHTML = '<summary aria-label="เมนูเพิ่มเติม" title="เมนูเพิ่มเติม">⋯</summary><div class="tx-pop" role="menu"></div>';
+    menu.innerHTML = '<summary aria-label="เมนูเพิ่มเติม" title="เมนูเพิ่มเติม" aria-expanded="false">⋯</summary><div class="tx-pop"></div>';
+    menu.addEventListener("toggle", function () { menu.querySelector("summary").setAttribute("aria-expanded", String(menu.open)); });
     var pop = menu.querySelector(".tx-pop");
     if (tools) {
       var mine = tools.querySelector("#tdMine"), mineLbl = mine && mine.closest("label");
@@ -223,11 +227,11 @@
       if (add) { add.classList.add("tx-add"); bar.appendChild(add); }
       Array.prototype.slice.call(tools.querySelectorAll("button,label")).forEach(function (el) {
         if (el === add || el === mineLbl || (mineLbl && mineLbl.contains(el))) return;
-        el.setAttribute("role", "menuitem"); pop.appendChild(el);
+        pop.appendChild(el);
       });
     }
     var hr = D.createElement("hr"); pop.appendChild(hr);
-    var mb = D.createElement("button"); mb.type = "button"; mb.setAttribute("data-tx", "motion"); mb.setAttribute("role", "menuitem");
+    var mb = D.createElement("button"); mb.type = "button"; mb.setAttribute("data-tx", "motion");
     mb.textContent = motionOn() ? "✨ ภาพเคลื่อนไหวพื้นหลัง: เปิด" : "✨ ภาพเคลื่อนไหวพื้นหลัง: ปิด";
     pop.appendChild(mb);
     bar.appendChild(menu);
@@ -236,7 +240,9 @@
   function buildKpis(k) {
     var w = D.createElement("div"); w.className = "tx-kpis"; w.setAttribute("role", "group"); w.setAttribute("aria-label", "สรุปจำนวนงาน");
     var item = function (key, num, t, s) {
-      return '<button type="button" class="tx-k ' + key + (ST.filter === key ? " on" : "") + '" data-tx="kpi" data-k="' + key + '" aria-pressed="' + (ST.filter === key) + '">' +
+      /* เฉพาะ late/today เป็นปุ่มกรอง (มีสถานะกดค้าง) — soon/leave เป็นปุ่มลัดพาไปดูรายการ */
+      var toggle = key === "late" || key === "today";
+      return '<button type="button" class="tx-k ' + key + (ST.filter === key ? " on" : "") + '" data-tx="kpi" data-k="' + key + '"' + (toggle ? ' aria-pressed="' + (ST.filter === key) + '"' : "") + '>' +
         "<b>" + esc(num) + "</b><span>" + t + "<small>" + s + "</small></span></button>";
     };
     w.innerHTML = item("late", k.late, "🔴 เลยกำหนด", "ทุกแท็บ") + item("today", k.today, "🟠 ครบวันนี้", "ทุกแท็บ") +
@@ -244,13 +250,13 @@
     return w;
   }
   function buildMain(list) {
-    var rows = list.now.filter(function (r) {
-      return (!ST.filter || ST.filter === "soon" || ST.filter === "leave" || r.w.c === ST.filter) && (!ST.src || r.src === ST.src);
-    });
-    var cnt = {}; list.now.forEach(function (r) { cnt[r.src] = (cnt[r.src] || 0) + 1; });
-    var srcs = [["", "ทั้งหมด", list.now.length], ["tr", "Tracker"], ["ck", "Checklist"], ["qp", "Q-patrol"], ["fu", "Follow-up"], ["hs", "Hoshin"]];
-    var chips = srcs.filter(function (s) { return s[0] === "" || cnt[s[0]]; }).map(function (s) {
-      var n = s[0] === "" ? s[2] : cnt[s[0]];
+    /* ตัวเลขชิปนับหลังกรองตามการ์ด (แต่ไม่กรองตามชิปที่เลือก) */
+    var pool = list.now.filter(function (r) { return !ST.filter || r.w.c === ST.filter; });
+    var rows = pool.filter(function (r) { return !ST.src || r.src === ST.src; });
+    var cnt = {}; pool.forEach(function (r) { cnt[r.src] = (cnt[r.src] || 0) + 1; });
+    var srcs = [["", "ทั้งหมด", pool.length], ["tr", "Tracker"], ["ck", "Checklist"], ["qp", "Q-patrol"], ["fu", "Follow-up"], ["hs", "Hoshin"]];
+    var chips = srcs.filter(function (s) { return s[0] === "" || cnt[s[0]] || ST.src === s[0]; }).map(function (s) {
+      var n = s[0] === "" ? s[2] : cnt[s[0]] || 0;
       return '<button type="button" class="tx-chip' + (ST.src === s[0] ? " on" : "") + '" data-tx="src" data-s="' + s[0] + '" aria-pressed="' + (ST.src === s[0]) + '">' + s[1] + " " + n + "</button>";
     }).join("");
     var shown = ST.all ? rows : rows.slice(0, SHOW);
@@ -405,6 +411,7 @@
     var a = b.getAttribute("data-tx");
     if (a === "kpi") {
       var k = b.getAttribute("data-k");
+      if ((k === "soon" || k === "leave") && ST.filter) { ST.filter = ""; ST.all = false; rebuildMain(); }
       if (k === "soon") { ST.fold = true; var f = C.querySelector(".tx-fold"); if (f) { f.open = true; f.scrollIntoView({ behavior: "smooth", block: "start" }); } return; }
       if (k === "leave") { var lv = cards().lv; if (lv) lv.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
       ST.filter = ST.filter === k ? "" : k; ST.all = false; rebuildMain(); return;
@@ -447,6 +454,13 @@
     mo.observe(C, { childList: true, subtree: true });
     new MutationObserver(applyMotion).observe(C, { attributes: true, attributeFilter: ["style"] });
     C.addEventListener("click", onClick);
+    C.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      var row = e.target && e.target.classList && e.target.classList.contains("tx-hit") ? e.target : null;
+      if (!row) return;                       /* ปุ่ม ✓/📅 ข้างในทำงานเอง */
+      e.preventDefault();
+      if (!e.repeat) row.click();
+    });
     C.addEventListener("toggle", function (e) { if (e.target && e.target.classList && e.target.classList.contains("tx-fold")) ST.fold = e.target.open; }, true);
     D.addEventListener("click", function (e) {
       var m = C.querySelector(".tx-menu[open]");

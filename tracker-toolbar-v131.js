@@ -98,7 +98,7 @@
     ".qe126-chips #clearBtn{min-height:32px;padding:3px 10px!important;border:0!important;background:transparent!important;box-shadow:none!important;color:var(--pri,#7c3aed)!important;font-size:13px!important;font-weight:700!important;text-decoration:underline;text-underline-offset:3px}",
     "#thDate .qe126-off,#thDue .qe126-off{opacity:0;transition:opacity .15s}",
     "#thDate:hover .qe126-off,#thDue:hover .qe126-off,#thDate:focus-visible .qe126-off,#thDue:focus-visible .qe126-off{opacity:.5}",
-    ".qe126-tb :focus-visible,.qe126-impbar :focus-visible,#thDate:focus-visible,#thDue:focus-visible{outline:3px solid var(--ring,#93c5fd)!important;outline-offset:2px!important}",
+    ".qe126-tb :focus-visible,.qe126-impbar :focus-visible,#thDate:focus-visible,#thDue:focus-visible{outline:3px solid #be185d!important;outline-offset:2px!important}",
     ".qe126-zone-off{display:none!important}",
     ".qe126-impbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0 4px;font-size:14px;font-weight:700;color:var(--txt,#1e293b)}",
     ".qe126-sm{min-height:36px!important;font-size:13px!important;padding:4px 12px!important}",
@@ -254,7 +254,7 @@
 
     /* แถว 2 */
     var mf = $("mfBox"); mf.classList.add("qe126-nav");
-    var mon = disclosure("Mon", "", "เลือกเดือนและปี", "qe126-mlab");
+    var mon = disclosure("Mon", "", "กรองตามเดือนและปี", "qe126-mlab");
     S.mon = mon;
     var chev = el("span", "qe126-chev", "▾"); chev.setAttribute("aria-hidden", "true"); mon.btn.appendChild(chev);
     mf.insertBefore(mon.wrap, $("fMonth"));
@@ -504,8 +504,10 @@
     } catch (e) { diag(e, "toolbar131 dl timer"); }
   }, 60000);
 
-  function bkWarn() { var b = $("bkBar"); return !!(b && visible(b) && String(b.textContent || "").trim()); }
-  function grantNeeded() { var b = $("bkBar"), g = $("grantBtn"); return !!(b && g && b.contains(g) && visible(b)); }
+  /* อ่านสถานะจากค่าที่ core ตั้งให้ #bkBar (inline display) ไม่ใช่จากการมองเห็น: จอมือถือซ่อน #bkBar ตอนปิดแผงตัวกรอง */
+  function bkShown(b) { return !!(b && !b.hidden && !b.classList.contains("nv-hide") && b.style.display && b.style.display !== "none"); }
+  function bkWarn() { var b = $("bkBar"); return !!(bkShown(b) && String(b.textContent || "").trim()); }
+  function grantNeeded() { var b = $("bkBar"), g = $("grantBtn"); return !!(g && bkShown(b) && b.contains(g)); }
   function updBk() {
     if (!S.safe) return;
     var b = $("bkBar"), w = bkWarn(), g = grantNeeded(), dl = dlGet(),
