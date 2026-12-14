@@ -47,6 +47,8 @@
       var names = owners(rows[i]), el = small.querySelector('.qe223-who');
       if (!names) { if (el) el.remove(); continue; }
       if (!el) { el = D.createElement('span'); el.className = 'qe223-who'; small.appendChild(el); }
+      /* จอแคบ: ให้บรรทัดย่อยขึ้นบรรทัดใหม่ได้ ชื่อผู้รับผิดชอบจะไม่ถูกตัดด้วย … */
+      if (small.style.whiteSpace !== 'normal') small.style.whiteSpace = 'normal';
       /* compare the stored value, not the text: other add-ons may decorate names inside */
       if (el.getAttribute('data-q') !== names) { el.setAttribute('data-q', names); el.textContent = ' · 👤 ' + names; }
     }
