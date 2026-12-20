@@ -53,7 +53,7 @@
   function ring(v) {
     var k = q('.tx-kpis', v); if (!k) return;
     var all = 0, done = 0;
-    try { if (typeof data !== 'undefined' && Array.isArray(data)) { all = data.length; done = data.filter(function (x) { return x && x.status === 'Done'; }).length; } } catch (e) { all = 0; }
+    try { if (typeof data !== 'undefined' && Array.isArray(data)) { var own = data.filter(function (x) { return x && !x.qpk; }); all = own.length; done = own.filter(function (x) { return W.QEData && W.QEData.isDone ? W.QEData.isDone(x) : x.status === 'Done'; }).length; }   /* same scope as the Today page: no Q-patrol items */ } catch (e) { all = 0; }
     var el = q('.tm-ring', k);
     if (!all) { if (el) el.remove(); return; }
     var pct = Math.round(done / all * 100), C = 2 * Math.PI * 17, off = C * (1 - pct / 100);
