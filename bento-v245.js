@@ -53,6 +53,21 @@
     return { lines: out, open: open };
   }
 
+  /* Main QE Jobs data (same rules as the tab dots in mainjobs: PCR = Done/On-plan/Delay totals, Claim = plan events past due / within 14 days) */
+  function mjData() { try { var s = JSON.parse(localStorage.getItem('qe_mainjobs_data_v2') || 'null'); return s && typeof s === 'object' ? s : null; } catch (e) { return null; } }
+  function pcrSum() {
+    var s = mjData(), P = s && s.pcr && Array.isArray(s.pcr.people) ? s.pcr.people : null; if (!P || !P.length) return null;
+    var r = { d: 0, p: 0, l: 0 };
+    P.forEach(function (p) { (p.v || []).forEach(function (g) { r.d += +g[0] || 0; r.p += +g[1] || 0; r.l += +g[2] || 0; }); });
+    return r.d + r.p + r.l ? r : null;
+  }
+  function claimSum() {
+    var s = mjData(), cp = s && s.claimPlan && Array.isArray(s.claimPlan.items) ? s.claimPlan : null; if (!cp) return null;
+    var t = ymd(new Date()), t14 = addDays(t, 14), late = 0, soon = 0, n = 0;
+    cp.items.forEach(function (it) { (it.evs || []).forEach(function (e) { n++; if (e.st === 'plan' && e.pd) { if (e.pd < t) late++; else if (e.pd <= t14) soon++; } }); });
+    return n ? { late: late, soon: soon, n: n } : null;
+  }
+
   /* ---- cards ---- */
   function card(key, ico, title, big, bigCls, mid, sub, aria) {
     return '<button type="button" class="bn-c bn-' + key + '" data-bn="' + key + '" aria-label="' + esc(aria) + '"><span class="bn-t">' + ico + ' ' + esc(title) + '</span>' +
@@ -70,7 +85,14 @@
     if (qp == null) qp = 0; if (hs == null) hs = 0;
     if (qp != null) h += card('qp', '🔎', 'Q-patrol', qp, qp ? 'late' : 'ok', '', qp ? 'เลยกำหนดหรือใกล้ครบ' : 'ไม่มีรายการค้าง', 'Q-patrol เลยกำหนดหรือใกล้ครบ ' + qp + ' รายการ');
     if (hs != null) h += card('hs', '🧭', 'Hoshin', hs, hs ? 'late' : 'ok', '', hs ? 'เลยกำหนดหรือใกล้ครบ' : 'ไม่มีรายการค้าง', 'Hoshin เลยกำหนดหรือใกล้ครบ ' + hs + ' รายการ');
+    var pc = pcrSum(), cl = claimSum();
     var dots = ic.lines.map(function (l) { return '<span class="bn-dot ' + (l.ok == null ? 'na' : l.ok ? 'ok' : 'ng') + '" title="' + esc(l.name + (l.oee != null ? ' · %OEE ' + l.oee : '')) + '"><i></i>' + esc(l.name) + (l.oee != null ? ' <b>' + Math.round(l.oee) + '</b>' : '') + '</span>'; }).join('');
+    if (pc) {
+      var pt = Math.max(1, pc.d + pc.p + pc.l), ps = function (c, n) { return n ? '<i class="' + c + '" style="width:' + (n / pt * 100).toFixed(1) + '%"></i>' : ''; };
+      h += card('pcr', '📌', 'PCR Status', pc.l, pc.l ? 'late' : 'ok', '<span class="bn-bar" aria-hidden="true">' + ps('ok', pc.d) + ps('plan', pc.p) + ps('late', pc.l) + '</span>',
+        'Delay · Done ' + pc.d + ' · On-plan ' + pc.p, 'PCR Delay ' + pc.l + ' Done ' + pc.d + ' On-plan ' + pc.p);
+    }
+    if (cl) h += card('claim', '📣', 'Claim & Complaint', cl.late, cl.late ? 'late' : 'ok', '', (cl.late ? '<b class="late">เลยกำหนด ' + cl.late + '</b>' : 'ไม่มีกิจกรรมเลยกำหนด') + ' · ภายใน 14 วัน ' + cl.soon, 'Claim เลยกำหนด ' + cl.late + ' ภายใน 14 วัน ' + cl.soon);
     h += card('ic', '🧪', 'Initial control', ic.lines.length ? ic.open : '–', ic.open ? 'late' : 'ok',
       ic.lines.length ? '<span class="bn-dots">' + dots + '</span>' : '',
       ic.lines.length ? 'ปัญหายังไม่ปิด · จุดเขียว = %OEE ถึงเป้า แดง = ไม่ถึง' : 'ยังไม่มีข้อมูล — กดเพื่อเริ่มบันทึก',
@@ -97,6 +119,11 @@
     if (key === 'tr') { btn = byText(/^.{0,3}\s*เปิด Tracker/, v) || q('#tabT'); }
     else if (key === 'hs') { btn = byText(/เปิด Hoshin/, v) || q('#tabH'); }
     else if (key === 'qp') { btn = byText(/แผน Q-patrol/, v); }
+    else if (key === 'pcr' || key === 'claim') {
+      var j2 = q('#tabJ'); if (j2) j2.click();
+      var n2 = 0; (function wait2() { var b2 = q('#viewMainJobs [data-mj-tab="' + key + '"]'); if (b2) b2.click(); else if (++n2 < 20) setTimeout(wait2, 150); })();
+      return;
+    }
     else if (key === 'ic') {
       var j = q('#tabJ'); if (j) j.click();
       var n = 0; (function wait() { var b = byText(/^4\s*·\s*Initial control/, q('#viewMainJobs')); if (b) b.click(); else if (++n < 20) setTimeout(wait, 150); })();

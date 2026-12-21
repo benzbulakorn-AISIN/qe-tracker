@@ -1,7 +1,7 @@
 /* initctl-share-v247: "📷 บันทึกรูป" on the Initial control page (also for read-only accounts).
    Draws one picture per line (header · KPIs · %OEE bars + %NG line · daily table · open problems) on a canvas in the browser,
    from qe_initctl_v1 (read only; nothing is uploaded). PC → PNG download; phone → the system share sheet (Photos / LINE / Teams), else download.
-   Problem photos are not included (they are in the private bucket). Rollback: remove the <script> line from index.html. */
+   Problem photos (private bucket) are fetched with the signed-in user's own token and drawn as thumbnails; a photo that cannot be read is skipped. Rollback: remove the <script> line from index.html. */
 (function () {
   'use strict';
   if (window.__qeInitShare247) return; window.__qeInitShare247 = true;
@@ -30,9 +30,9 @@
   }
 
   /* ---------- drawing ---------- */
-  function draw(s, L, ym) {
+  function draw(s, L, ym, imgs) {
     var M = calc(s, L, ym), tO = num(L.tOee), tN = num(L.tNg), Wd = 1200, P = 24, IW = Wd - P * 2, SC = 2;
-    var open = M.open.slice(0, 6), probH = 34 + (open.length ? open.length * 44 : 30), H = 18 + 92 + 12 + 70 + 12 + 304 + 10 + 152 + 12 + probH + 34;
+    var open = M.open.slice(0, 6), probH = 34 + (open.length ? open.length * 58 : 30), H = 18 + 92 + 12 + 70 + 12 + 304 + 10 + 152 + 12 + probH + 34;
     var cv = D.createElement('canvas'); cv.width = Wd * SC; cv.height = H * SC;
     var c = cv.getContext('2d'); c.scale(SC, SC); c.textBaseline = 'alphabetic';
     function rr(x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -125,19 +125,41 @@
     c.fillStyle = '#fff'; rr(P, y, IW, probH, 14); c.fill(); c.strokeStyle = '#e2e8f0'; c.stroke();
     tx('ปัญหาที่ยังไม่ปิด · เรียงตาม Top defect (NG)' + (M.open.length > open.length ? ' · แสดง ' + open.length + ' จาก ' + M.open.length : ''), P + 18, y + 26, 14, '#1e1b4b', 800);
     if (!open.length) tx('ไม่มีปัญหาค้าง', P + 18, y + 58, 13, '#15803d', 700);
+    var anyImg = !!imgs && open.some(function (it) { return it.img && imgs[it.img]; });   /* keep all rows aligned when at least one photo is shown */
     open.forEach(function (it, k) {
-      var yy = y + 34 + k * 44, acts = Array.isArray(it.actions) ? it.actions : [], late = acts.some(function (a) { return !a.done && a.due && a.due < ymdToday(); });
-      c.fillStyle = late ? '#dc2626' : '#f59e0b'; c.fillRect(P + 14, yy + 6, 4, 32);
-      tx(fit(dmy(it.date) + ' · ' + (it.title || '-'), IW - 190, 13.5, 800), P + 28, yy + 20, 13.5, '#1e293b', 800);
-      tx('NG ' + (num(it.qty) || 0) + ' ชิ้น', P + IW - 18, yy + 20, 13, '#b91c1c', 800, 'right');
+      var yy = y + 34 + k * 58, acts = Array.isArray(it.actions) ? it.actions : [], late = acts.some(function (a) { return !a.done && a.due && a.due < ymdToday(); }), im = imgs && it.img ? imgs[it.img] : null, ox = anyImg ? 76 : 0;
+      c.fillStyle = late ? '#dc2626' : '#f59e0b'; c.fillRect(P + 14, yy + 4, 4, 50);
+      if (im) {   /* problem photo: 64x48 thumbnail, cover-fit */
+        var tw2 = 64, th2 = 48, sc = Math.max(tw2 / im.width, th2 / im.height), sw = tw2 / sc, sh = th2 / sc;
+        c.save(); rr(P + 28, yy + 5, tw2, th2, 6); c.clip(); c.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, P + 28, yy + 5, tw2, th2); c.restore();
+        c.strokeStyle = '#cbd5e1'; c.lineWidth = 1; rr(P + 28, yy + 5, tw2, th2, 6); c.stroke();
+      }
+      tx(fit(dmy(it.date) + ' · ' + (it.title || '-'), IW - 190 - ox, 13.5, 800), P + 28 + ox, yy + 24, 13.5, '#1e293b', 800);
+      tx('NG ' + (num(it.qty) || 0) + ' ชิ้น', P + IW - 18, yy + 24, 13, '#b91c1c', 800, 'right');
       var al = acts.length ? acts.map(function (a, ai) { return (ai + 1) + '. ' + (a.text || '-') + (a.owner ? ' (' + a.owner + ')' : '') + (a.due ? ' Due ' + dmy(a.due) : '') + (a.done ? ' ✓' : ''); }).join('   ') : 'ยังไม่มี Action';
-      tx(fit(al, IW - 60, 12.5, 500), P + 28, yy + 38, 12.5, late ? '#b91c1c' : '#475569', 500);
+      tx(fit(al, IW - 60 - ox, 12.5, 500), P + 28 + ox, yy + 44, 12.5, late ? '#b91c1c' : '#475569', 500);
     });
     y += probH + 12;
     tx('ข้อมูลจาก QE Tracker · Initial control status', Wd / 2, y + 12, 12, '#94a3b8', 500, 'center');
     return cv;
   }
   function ymdToday() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  /* ---------- problem photos (private bucket, read with the signed-in user's own token; a photo that fails is just skipped) ---------- */
+  function photos(s, lines, ym) {
+    var cl = W.COUNTERMEASURE_CLOUD_DEFAULTS || {}, BASE = String(cl.supabaseUrl || '').replace(/\/$/, ''), ANON = String(cl.supabaseKey || ''), map = {};
+    var paths = [];
+    lines.forEach(function (L) { calc(s, L, ym).open.slice(0, 6).forEach(function (it) { if (it.img && paths.indexOf(it.img) < 0) paths.push(it.img); }); });
+    if (!paths.length || !BASE || typeof createImageBitmap !== 'function') return Promise.resolve(map);
+    var tok = W.QEAuth && W.QEAuth.getAccessToken ? Promise.resolve(W.QEAuth.getAccessToken()).catch(function () { return ''; }) : Promise.resolve('');
+    return tok.then(function (t) {
+      return Promise.all(paths.map(function (p) {
+        return fetch(BASE + '/storage/v1/object/authenticated/qe-initctl/' + p.split('/').map(encodeURIComponent).join('/'), { headers: { Authorization: 'Bearer ' + (t || ANON), apikey: ANON } })
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(function (b) { return createImageBitmap(b); })
+          .then(function (bm) { map[p] = bm; }, function () { /* skip this photo */ });
+      }));
+    }).then(function () { return map; }, function () { return map; });
+  }
 
   /* ---------- save / share ---------- */
   function toBlob(cv) { return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? res(b) : rej(new Error('สร้างรูปไม่สำเร็จ')); }, 'image/png'); }); }
@@ -148,7 +170,7 @@
     var lines = which === 'all' ? s.lines : s.lines.filter(function (l) { return l.id === curLine(s); });
     if (!lines.length) return; say('📷 กำลังสร้างรูป…');
     var items = [];
-    lines.reduce(function (p, L) { return p.then(function () { return toBlob(draw(s, L, ym)).then(function (b) { items.push({ b: b, name: fname(L, ym) }); }); }); }, Promise.resolve()).then(function () {
+    photos(s, lines, ym).then(function (imgs) { return lines.reduce(function (p, L) { return p.then(function () { return toBlob(draw(s, L, ym, imgs)).then(function (b) { items.push({ b: b, name: fname(L, ym) }); }); }); }, Promise.resolve()); }).then(function () {
       var files = items.map(function (x) { return new File([x.b], x.name, { type: 'image/png' }); });
       var mobile = W.matchMedia && W.matchMedia('(pointer:coarse)').matches;
       if (mobile && navigator.canShare && navigator.canShare({ files: files }) && navigator.share) {
