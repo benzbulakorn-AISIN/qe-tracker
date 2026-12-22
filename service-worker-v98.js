@@ -1,12 +1,12 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v256-shell-1";
+var CACHE = "qe-elec-tracker-v257-shell-1";
 var SHELL = [
   "./",
   "./index.html",
   "./core-v98.min.css",
   "./sidebar-v118.css",
-  "./ui-system-v256.css",
+  "./ui-system-v257.css",
   "./a11y-labels-v185.js",
   "./voice-ai-v188.js",
   "./ai-attach-v188.js",
@@ -36,7 +36,7 @@ var SHELL = [
   "./mobile-v226.js",
   "./done-toggle-v227.js",
   "./sync-guard-v228.js",
-  "./merge-v229.js",
+  "./merge-v257.js",
   "./line-guard-v230.js",
   "./quick-update-v231.js",
   "./stale-v232.js",
@@ -59,6 +59,7 @@ var SHELL = [
   "./motion-all-v253.js",
   "./status-link-v254.js",
   "./ux-polish-v255.js",
+  "./voffice-v257.js",
   "./auto-update-v234.js",
   "./automode-off-v221.js",
   "./quiet-dom-v217.js",
@@ -67,7 +68,7 @@ var SHELL = [
   "./theme-early-v98.min.js",
   "./theme-sky-v183.js",
   "./bootstrap-v98.min.js",
-  "./core-v125.min.js?v=254",
+  "./core-v125.min.js?v=257",
   "./scheduled-summary-v125.js",
   "./trash-v118.js",
   "./version-v125.js",
@@ -77,7 +78,7 @@ var SHELL = [
   "./summary-style-v140.js",
   "./mission-v98.min.js",
   "./hoshin-v98.min.js",
-  "./mainjobs-v98.min.js?v=254",
+  "./mainjobs-v98.min.js?v=257",
   "./executive-report-v98.min.js",
   "./manifest-v125.webmanifest",
   "./qe-icon-v98-192.png",
