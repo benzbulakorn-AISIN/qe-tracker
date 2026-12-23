@@ -1,12 +1,12 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v266-shell-1";
+var CACHE = "qe-elec-tracker-v267-shell-1";
 var SHELL = [
   "./",
   "./index.html",
   "./core-v98.min.css",
   "./sidebar-v118.css",
-  "./ui-system-v266.css",
+  "./ui-system-v267.css",
   "./a11y-labels-v185.js",
   "./voice-ai-v188.js",
   "./ai-attach-v188.js",
@@ -60,7 +60,7 @@ var SHELL = [
   "./status-link-v254.js",
   "./ux-polish-v255.js",
   "./vendor/three-r149.min.js",
-  "./voffice-v266.js",
+  "./voffice-v267.js",
   "./voffice-bg-v259.jpg",
   "./auto-update-v234.js",
   "./automode-off-v221.js",
