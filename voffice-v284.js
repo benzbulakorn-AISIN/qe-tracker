@@ -1,0 +1,7182 @@
+/* voffice-v284: QE Electronics True 3D Virtual Office — the camera stays where you put it, and music for the season (from v283, every function kept):
+   - Opens behind your own avatar; the view turns, tilts and zooms only when the user does it. 360° is still there
+   - No waterfall sound any more; old holiday tunes made in code, with their own switch
+   Rollback: put voffice-v283.js + ui-system-v283.css back in index.html. */
+(function () {
+  'use strict';
+  if (window.__qeVOffice284 || window.__qeVOffice283 || window.__qeVOffice282 || window.__qeVOffice281 || window.__qeVOffice280 || window.__qeVOffice279 || window.__qeVOffice278 || window.__qeVOffice277 || window.__qeVOffice275 || window.__qeVOffice274 || window.__qeVOffice273 || window.__qeVOffice272 || window.__qeVOffice271 || window.__qeVOffice270 || window.__qeVOffice269 || window.__qeVOffice268 || window.__qeVOffice267 || window.__qeVOffice257 || window.__qeVOffice258 || window.__qeVOffice259 || window.__qeVOffice260 || window.__qeVOffice261 || window.__qeVOffice262 || window.__qeVOffice263 || window.__qeVOffice264 || window.__qeVOffice265 || window.__qeVOffice266) return;
+  window.__qeVOffice284 = window.__qeVOffice283 = window.__qeVOffice282 = window.__qeVOffice281 = window.__qeVOffice280 = window.__qeVOffice279 = window.__qeVOffice278 = window.__qeVOffice277 = window.__qeVOffice275 = window.__qeVOffice274 = window.__qeVOffice273 = window.__qeVOffice272 = window.__qeVOffice271 = window.__qeVOffice270 = window.__qeVOffice269 = window.__qeVOffice268 = window.__qeVOffice267 = window.__qeVOffice257 = window.__qeVOffice258 = window.__qeVOffice259 = window.__qeVOffice260 = window.__qeVOffice261 = window.__qeVOffice262 = window.__qeVOffice263 = window.__qeVOffice264 = window.__qeVOffice265 = window.__qeVOffice266 = true;
+
+  var D = document, W = window, LS_KEY = 'ux_voffice_v1', PFX = 'qe_org_photo_';
+  var PRES_PFX = 'countermeasure-presence:vo_', OLD_PFX = PRES_PFX, SHARE_PFX = 'countermeasure-voshare:', BOARD_KEY = SHARE_PFX + 'board', NOTES_KEY = SHARE_PFX + 'notes', DESK_PFX = SHARE_PFX + 'desk_';
+  var PHOTO_OK = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+  var STORAGE_BUCKET = 'qe-initctl', DESK_IMG_PATH_OK = /^voshare\/[a-z0-9_-]+\.(jpg|jpeg|png|webp)$/i;
+  var deskImgCache = {}, deskImgLoading = {};
+  function isDeskImgPath(s) { return DESK_IMG_PATH_OK.test(String(s || '')); }
+  function hasValidDeskImg(s) { return !!s && (PHOTO_OK.test(s) || isDeskImgPath(s)); }
+  var VIEW_IDS = ['viewToday', 'viewMyWork', 'viewMeet', 'viewSheet', 'viewTracker', 'viewMainJobs', 'viewMission', 'viewHoshin'];
+  var rAF = W.requestAnimationFrame ? W.requestAnimationFrame.bind(W) : function (fn) { return setTimeout(function () { fn(Date.now()); }, 16); };
+  var cAF = W.cancelAnimationFrame ? W.cancelAnimationFrame.bind(W) : clearTimeout;
+
+  function q(s, r) { return (r || D).querySelector(s); }
+  function qa(s, r) { return Array.prototype.slice.call((r || D).querySelectorAll(s)); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function todayYmd() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function nowMin() { var d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+  function isBreakTime() { var m = nowMin(); return m >= 750 && m < 810; }
+  function fmtClock(ts) { var d = new Date(ts || Date.now()); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function norm(s) { return String(s || '').toLowerCase().replace(/^(p['’]?|พี่|คุณ|mr\.?|ms\.?|mrs\.?)\s*/i, '').replace(/\s+/g, ' ').trim(); }
+  function motionOn() { return !D.documentElement.classList.contains('tm-off') && !(W.matchMedia && W.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function safeUrl(u) { var s = String(u || '').trim(); return !s ? '' : (/^https?:\/\//i.test(s) ? s : ('https://' + s)); }
+
+  var TH_ALIAS = {
+    'มานะ': 'mana', 'ณัฐชา': 'natcha', 'ชลกานต์': 'earn', 'บุลากร': 'benz',
+    'mana': 'มานะ', 'natcha': 'ณัฐชา', 'earn': 'ชลกานต์', 'benz': 'บุลากร'
+  };
+
+  /* ---------- 3D World Coordinates ---------- */
+  var W_MIN_X = -58, W_MAX_X = 58, W_MIN_Z = -36, W_MAX_Z = 36;
+  var HOLO_POS = { x: -29, z: -9.5 };
+  var TV_POS   = { x: -30, y: 4.9, z: -33.0 };
+  var NOTES_POS = { x: -11.4, y: 4.7, z: -33.32 };
+  var TROPHY_POS = { x: -45.4, y: 0.22, z: -32.2 };
+  var OEE_POS  = { x: -23, y: 4.6, z: 3.9 };
+  var SEASON_DEFS = [
+    { id: 'normal',  label: '☀️ ปกติ',      banner: '☀️ บรรยากาศแคมปัสปกติสดใส' },
+    { id: 'xmas',    label: '🎄 คริสต์มาส', banner: '🎄 ธีมคริสต์มาสทั่วแคมปัส!' },
+    { id: 'newyear', label: '🎆 ปีใหม่',    banner: '🎆 ธีมปีใหม่ · โคมลอยทองคำ & พลุฉลองเหนือ AISIN!' },
+    { id: 'sakura',  label: '🌸 ซากุระ',    banner: '🌸 ธีมซากุระ · ดอกไม้บาน & กลีบซากุระปลิวทั่วแคมปัส!' }
+  ];
+  var NOTE_COLORS = [
+    { id: 'yellow', bg: '#fef08a', bd: '#eab308', label: 'เหลือง' },
+    { id: 'pink',   bg: '#fbcfe8', bd: '#ec4899', label: 'ชมพู' },
+    { id: 'blue',   bg: '#bae6fd', bd: '#0284c7', label: 'ฟ้า' },
+    { id: 'green',  bg: '#bbf7d0', bd: '#16a34a', label: 'เขียว' }
+  ];
+
+  var ZONES = [
+    { id: 'office',  name: '💻 QE Electronics Office', sub: 'โซนโต๊ะทำงานทีม QE · จอ TV แผนทีม',      x1: -55, z1: -34, x2: -5,  z2: -2,  cx: -30, cz: -18, acc: '#4f46e5' },
+    { id: 'meeting', name: '🗓️ ห้องประชุม (Siam Aisin)', sub: '16 ห้องกระจก · เชื่อมปฏิทินหน้าประชุม',  x1: 1,   z1: -34, x2: 55,  z2: -2,  cx: 28,  cz: -18, acc: '#7c3aed' },
+    { id: 'gemba',   name: '🏭 Gemba · ABS Production Lines', sub: '24 ไลน์ · %OEE / %NG Live Board',    x1: -55, z1: 4,   x2: 9,   z2: 35,  cx: -23, cz: 19.5, acc: '#16a34a' },
+    { id: 'qc',      name: '🔬 QC ABS Zone',           sub: 'QC Inspection & ทีม QC 6 คน',            x1: 12,  z1: 4,   x2: 34,  z2: 35,  cx: 23,  cz: 19.5, acc: '#0891b2' },
+    { id: 'rest',    name: '🍽️ โรงอาหาร / 🌴 ลาพักร้อน', sub: 'คาเฟ่ซุ้มไม้ · พักเที่ยง & ลางาน',       x1: 37,  z1: 4,   x2: 55,  z2: 35,  cx: 46,  cz: 19.5, acc: '#15803d' }
+  ];
+
+  var ROOM_DEFS = [
+    { id: 'mr1',   name: 'SA-Meeting Room 1',                    short: 'Room 1',        rx: /(?:meeting\s*)?room\s*0?1\b(?!\d)/i },
+    { id: 'mr2',   name: 'SA-Meeting Room 2',                    short: 'Room 2',        rx: /(?:meeting\s*)?room\s*0?2\b/i },
+    { id: 'mr3',   name: 'SA-Meeting Room 3',                    short: 'Room 3',        rx: /(?:meeting\s*)?room\s*0?3\b/i },
+    { id: 'mr4',   name: 'SA-Meeting Room 4',                    short: 'Room 4',        rx: /(?:meeting\s*)?room\s*0?4\b/i },
+    { id: 'mr5',   name: 'SA-Meeting Room 5',                    short: 'Room 5',        rx: /(?:meeting\s*)?room\s*0?5\b/i },
+    { id: 'mr6',   name: 'SA-Meeting Room 6',                    short: 'Room 6',        rx: /(?:meeting\s*)?room\s*0?6\b/i },
+    { id: 'mr7',   name: 'SA-Meeting Room 7',                    short: 'Room 7',        rx: /(?:meeting\s*)?room\s*0?7\b/i },
+    { id: 'mr8',   name: 'SA-Meeting Room 8',                    short: 'Room 8',        rx: /(?:meeting\s*)?room\s*0?8\b/i },
+    { id: 'mr9',   name: 'SA-Meeting Room 9',                    short: 'Room 9',        rx: /(?:meeting\s*)?room\s*0?9\b/i },
+    { id: 'mr10',  name: 'SA-Meeting Room 10',                   short: 'Room 10',       rx: /(?:meeting\s*)?room\s*10\b/i },
+    { id: 'mr11',  name: 'SA-Meeting Room 11',                   short: 'Room 11',       rx: /(?:meeting\s*)?room\s*11\b/i },
+    { id: 'mr12',  name: 'SA-Meeting Room 12',                   short: 'Room 12',       rx: /(?:meeting\s*)?room\s*12\b/i },
+    { id: 'plh',   name: 'SA-PL HALL',                           short: 'SA-PL HALL',    rx: /pl\s*-?\s*hall/i },
+    { id: 'absz',  name: 'ABS Rest zone',                        short: 'ABS Rest zone', rx: /\babs\b|asakai|rest\s*(?:zone|area)|break\s*(?:zone|room)|brake\s*room|ห้องพักเบรค/i },
+    { id: 'cowk',  name: 'Co-working room (ห้องถ่ายเอกสารเก่า)', short: 'Co-working',    rx: /co-?work|ถ่ายเอกสาร|copy/i },
+    { id: 'other', name: 'อื่นๆ (ห้องประชุมอื่นๆ)',              short: 'ห้องอื่นๆ',     rx: /$^/ }
+  ];
+  var ROOMS = [];
+  (function layoutRooms3D() {
+    var x0 = 2.5, rw = 8.4, gap = 0.45, rz1 = -28.5, rz2 = -18.2, rz3 = -7.5;
+    for (var i = 0; i < 6; i++) ROOMS.push(Object.assign({}, ROOM_DEFS[i], { cx: x0 + i * (rw + gap) + rw / 2, cz: rz1, w: rw, d: 9.2 }));
+    for (var j = 0; j < 6; j++) ROOMS.push(Object.assign({}, ROOM_DEFS[6 + j], { cx: x0 + j * (rw + gap) + rw / 2, cz: rz2, w: rw, d: 9.2 }));
+    var bw = 12.75, bg = 0.6;
+    for (var k = 0; k < 4; k++) ROOMS.push(Object.assign({}, ROOM_DEFS[12 + k], { cx: x0 + k * (bw + bg) + bw / 2, cz: rz3, w: bw, d: 9.4 }));
+  })();
+
+  var BASE_LINES = [
+    { no: 'AS-186', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Harness Sub-Assy',  grp: 'SEMI 1' },
+    { no: 'AS-270', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-272', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-144', part: 'Hub type / All model',          shortPart: 'Hub type',     name: 'Detector Sub-Assy', grp: 'SEMI 2' },
+    { no: 'AS-232', part: 'Hub type / All model',          shortPart: 'Hub type',     name: 'Detector Sub-Assy', grp: 'SEMI 2' },
+    { no: 'AS-142', part: 'Hub type / All model',          shortPart: 'Hub type',     name: 'Hub (F/G)',         grp: 'SEMI 2' },
+    { no: 'AS-248', part: 'Hub type / All model',          shortPart: 'Hub type',     name: 'Hub (F/G)',         grp: 'SEMI 2' },
+    { no: 'AS-187', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Harness Sub-Assy',  grp: 'SEMI 1' },
+    { no: 'AS-252', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-254', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-271', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-273', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-286', part: 'Direct type / All model',       shortPart: 'Direct type',  name: 'Holder Sub-Assy',   grp: 'SEMI 2' },
+    { no: 'AS-285', part: 'Direct type / All model',       shortPart: 'Direct type',  name: 'Direct (F/G)',      grp: 'SEMI 1' },
+    { no: 'AS-181', part: 'Wire, Direct type / All model', shortPart: 'Wire/Direct',  name: 'Injection',         grp: 'SEMI 1' },
+    { no: 'AS-219', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Harness Sub-Assy',  grp: 'SEMI 1' },
+    { no: 'AS-131', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-251', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-253', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 1' },
+    { no: 'AS-185', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'IC forming',        grp: 'SEMI 2' },
+    { no: 'AS-151', part: 'Wire type / All model',         shortPart: 'Wire type',    name: 'Clamp (F/G)',       grp: 'SEMI 2' },
+    { no: 'AS-99',  part: 'Direct (MPU) Service part',     shortPart: 'Service part', name: 'Sub-Assy',          grp: 'SEMI 1' },
+    { no: 'AS-108', part: 'Direct (MPU) Service part',     shortPart: 'Service part', name: 'Direct (F/G)',      grp: 'SEMI 1' },
+    { no: 'AS-110', part: 'Direct (MPU) Service part',     shortPart: 'Service part', name: 'Direct (F/G)',      grp: 'SEMI 1' }
+  ];
+  /* Looks only: accent colours stay away from the red / orange / green used for status */
+  var MACHINE_TYPES = {
+    wire:    { label: 'Wire · ม้วนสาย',       acc: '#2563eb', body: '#dbeafe' },
+    hub:     { label: 'Hub · โต๊ะหมุน',        acc: '#7c3aed', body: '#ede9fe' },
+    direct:  { label: 'Direct · เครื่องกด',     acc: '#0891b2', body: '#cffafe' },
+    inject:  { label: 'Injection · เครื่องฉีด', acc: '#db2777', body: '#fce7f3' },
+    service: { label: 'Service · โต๊ะประกอบ',  acc: '#64748b', body: '#e2e8f0' }
+  };
+  function machineType(ln) {
+    if (/service/i.test(ln.part)) return 'service';
+    if (/inject/i.test(ln.name)) return 'inject';
+    return /hub/i.test(ln.part) ? 'hub' : /direct/i.test(ln.part) ? 'direct' : 'wire';
+  }
+  var lineStateMap = {}, LINES = [];
+  function buildLineData() {
+    var list = BASE_LINES.map(function (x) { return { no: x.no, part: x.part, shortPart: x.shortPart, name: x.name, grp: x.grp, state: lineStateMap[x.no] || 'normal' }; });
+    var seen = {}; list.forEach(function (x) { seen[x.no.replace(/[^a-z0-9]/gi, '').toUpperCase()] = x; });
+    try {
+      var mj = JSON.parse(localStorage.getItem('qe_mainjobs_data_v2') || 'null');
+      var org = mj && (mj.org || (mj.data && mj.data.org));
+      if (org && Array.isArray(org.lines)) {
+        org.lines.forEach(function (l) {
+          var no = String(l.line || '').trim(); if (!no) return;
+          var key = no.replace(/[^a-z0-9]/gi, '').toUpperCase();
+          if (seen[key]) { if (!seen[key].part && l.part) seen[key].part = l.part; if (!seen[key].name && l.name) seen[key].name = l.name; if (!seen[key].grp && l.grp) seen[key].grp = l.grp; }
+          else if (list.length < 30) {
+            var sp = /service/i.test(l.part || '') ? 'Service part' : String(l.part || '').split('/')[0].trim();
+            var item = { no: no, part: l.part || '', shortPart: sp || 'ABS Line', name: l.name || '', grp: l.grp || '', state: lineStateMap[no] || 'normal' };
+            seen[key] = item; list.push(item);
+          }
+        });
+      }
+    } catch (e) {}
+    var cols = 6;
+    LINES = list.map(function (ln, idx) {
+      var col = idx % cols, row = Math.floor(idx / cols);
+      return Object.assign({}, ln, { cx: -49.5 + col * 10.2, cz: 10.5 + row * 7.0, w: 6.4, d: 3.4 });
+    });
+  }
+
+  var STATUS_MODES = [
+    { id: 'office',  zone: 'office',  ico: '💻', label: 'Office',      col: '#16a34a' },
+    { id: 'focus',   zone: 'office',  ico: '🎧', label: 'โฟกัส',       col: '#6366f1' },
+    { id: 'dnd',     zone: 'office',  ico: '⛔', label: 'ห้ามกวน',     col: '#dc2626' },
+    { id: 'gemba',   zone: 'gemba',   ico: '🏭', label: 'หน้าไลน์',    col: '#15803d' },
+    { id: 'qc',      zone: 'qc',      ico: '🔬', label: 'QC ABS',      col: '#0891b2' },
+    { id: 'meeting', zone: 'meeting', ico: '🗓️', label: 'ประชุม',      col: '#7c3aed' },
+    { id: 'rest',    zone: 'rest',    ico: '🍽️', label: 'โรงอาหาร/ลา', col: '#0f766e' }
+  ];
+  var REACTIONS = [
+    { e: '👋', tip: 'โบกมือทักทาย' }, { e: '☕', tip: 'ชวนพักดื่มกาแฟ' },
+    { e: '🔥', tip: 'ลุยงาน / สู้ๆ' }, { e: '👏', tip: 'เยี่ยมมาก' }, { e: '💬', tip: 'ขอคุย 2 นาที' }
+  ];
+  var SEAT_ACTIONS = [
+    { id: 'type',  ico: '💻', label: 'พิมพ์งาน',  rx: '💻' },
+    { id: 'sip',   ico: '☕', label: 'จิบกาแฟ',   rx: '☕' },
+    { id: 'note',  ico: '📋', label: 'จดบันทึก',  rx: '📝' },
+    { id: 'hand',  ico: '✋', label: 'ยกมือ',     rx: ''   },
+    { id: 'stand', ico: '🧍', label: 'ลุกยืน',    rx: ''   }
+  ];
+  /* ---------- v281: what an avatar can wear ---------- */
+  var AV_HAIRS = [
+    { id: 'part', label: 'ปัดข้าง' }, { id: 'spiky', label: 'ตั้งเท่' }, { id: 'neat', label: 'เรียบ' }, { id: 'undercut', label: 'อันเดอร์คัต' },
+    { id: 'curly', label: 'หยิก' }, { id: 'buzz', label: 'สกินเฮด' }, { id: 'bob', label: 'บ๊อบ' }, { id: 'pony', label: 'หางม้า' },
+    { id: 'bun', label: 'มวยผม' }, { id: 'twin', label: 'แกละ' }, { id: 'long', label: 'ผมยาว' }, { id: 'braid', label: 'เปีย' }
+  ];
+  /* [colour, its name for the tooltip and for screen readers] */
+  var AV_HAIR_COLS = [['#1e293b', 'ดำ'], ['#3b2416', 'น้ำตาลเข้ม'], ['#78350f', 'น้ำตาลแดง'], ['#d6a354', 'ทอง'], ['#a3324b', 'แดงไวน์'], ['#4c1d95', 'ม่วง'], ['#64748b', 'เทา'], ['#e2e8f0', 'เงิน']];
+  var AV_SHIRTS = [['#4f46e5', 'คราม'], ['#0ea5e9', 'ฟ้า'], ['#10b981', 'เขียว'], ['#f59e0b', 'เหลืองส้ม'], ['#ec4899', 'ชมพู'], ['#8b5cf6', 'ม่วง'], ['#ef4444', 'แดง'], ['#334155', 'เทาเข้ม'], ['#1e3a8a', 'กรมท่า'], ['#e5e7eb', 'ขาว']];
+  var AV_FITS = [
+    { id: 'shirt', label: 'เชิ้ต' }, { id: 'shop', label: 'ช็อป QE' }, { id: 'polo', label: 'โปโลทีม' }, { id: 'esd', label: 'ESD' },
+    { id: 'suit', label: 'สูท' }, { id: 'hawaii', label: 'ฮาวาย สงกรานต์' }, { id: 'happi', label: 'ฮัปปิ' }, { id: 'santa', label: 'ซานต้า' }
+  ];
+  var AV_HATS = [
+    { id: 'none', label: 'ไม่ใส่' }, { id: 'cap', label: 'แก๊ป' }, { id: 'helmet', label: 'เซฟตี้' },
+    { id: 'headset', label: 'หูฟัง' }, { id: 'santa', label: 'ซานต้า' }, { id: 'band', label: 'ผ้าคาดหัว' }
+  ];
+  var AV_PROPS = [
+    { id: 'auto', label: 'อัตโนมัติ' }, { id: 'none', label: 'มือเปล่า' }, { id: 'mug', label: 'กาแฟ' },
+    { id: 'clip', label: 'แฟ้ม QC' }, { id: 'tab', label: 'แท็บเล็ต' }, { id: 'pizza', label: 'พิซซ่า' }
+  ];
+  var AV_PETS = [
+    { id: 'none', label: 'ไม่มี' }, { id: 'cat', label: 'แมวส้ม' }, { id: 'shiba', label: 'ชิบะ' },
+    { id: 'bot', label: 'QE-Bot' }, { id: 'fish', label: 'ปลาทอง' }, { id: 'cactus', label: 'แคคตัส' }
+  ];
+  var DESK_STYLES = [
+    { id: 'minimal', label: 'Minimal' }, { id: 'data', label: 'Data Pro' },
+    { id: 'qc', label: 'QC Gear' }, { id: 'cafe', label: 'กาแฟ ต้นไม้' }
+  ];
+  var AV0 = { hairStyle: '', hairCol: '', shirt: '', outfit: 'shirt', glasses: null, hat: 'none', prop: 'auto', deskStyle: 'minimal', buddy: 'none' };
+  /* Rows and live packets come from other computers: only known values pass */
+  function cleanAv(o) {
+    var r = {}; if (!o || typeof o !== 'object') return r;
+    [['hairStyle', AV_HAIRS], ['outfit', AV_FITS], ['hat', AV_HATS], ['prop', AV_PROPS], ['buddy', AV_PETS], ['deskStyle', DESK_STYLES]].forEach(function (g) { if (g[1].some(function (x) { return x.id === o[g[0]]; })) r[g[0]] = o[g[0]]; });
+    ['hairCol', 'shirt'].forEach(function (k) { if (/^#[0-9a-f]{6}$/i.test(o[k] || '')) r[k] = o[k]; });
+    if (typeof o.glasses === 'boolean') r.glasses = o.glasses;
+    return r;
+  }
+  /* ---------- v282: my own desk ----------
+     Row profile_<name> gets the field desk = { ts, on, it: [[item, place, quarter turns]], m: motto }. Every item exists once per person.
+     A place is a number: 0-31 = the 8 x 4 squares of the table top (row * 8 + column), 32-35 = the side table of the larger desk, 40-45 = the floor round the desk.
+     All things of one desk are painted into ONE mesh; only the motto sign has a second one for its text. */
+  var DESK_ITEMS = [
+    { id: 'mat', t: 'แผ่นรอง RGB', at: 'mat' }, { id: 'plant', t: 'ไม้กระถาง', at: 'top' }, { id: 'coffee', t: 'กาแฟเย็น', at: 'top' },
+    { id: 'car', t: 'รถ EV จิ๋ว', at: 'top', low: 1 }, { id: 'vernier', t: 'เวอร์เนียร์', at: 'top', low: 1 }, { id: 'photo', t: 'กรอบรูป', at: 'top' },
+    { id: 'cup', t: 'ถ้วยรางวัล', at: 'top' }, { id: 'lamp', t: 'โคมไฟ', at: 'top' }, { id: 'sign', t: 'ป้ายคติ', at: 'top', low: 1, w: 2 },
+    { id: 'tree', t: 'ต้นไม้ใหญ่', at: 'floor' }, { id: 'light', t: 'โคมตั้งพื้น', at: 'floor' }, { id: 'drawer', t: 'ตู้ลิ้นชัก', at: 'floor' },
+    { id: 'shelf', t: 'ชั้นหนังสือ', at: 'floor' }, { id: 'bed', t: 'เบาะสัตว์เลี้ยง', at: 'floor' }, { id: 'flag', t: 'ธงทีม', at: 'floor' }
+  ], MOTTO_MAX = 24, MOTTO0 = 'Quality First';
+  function itemOf(id) { return DESK_ITEMS.filter(function (x) { return x.id === id; })[0] || null; }
+  function cleanMotto(s) { return String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MOTTO_MAX); }
+  /* Rows come from other computers: only known things pass */
+  function cleanDesk(o) {
+    if (!o || typeof o !== 'object' || !Array.isArray(o.it)) return null;
+    var seen = {}, it = [];
+    o.it.slice(0, 40).forEach(function (a) {
+      if (!Array.isArray(a) || typeof a[0] !== 'string' || !itemOf(a[0]) || seen[a[0]]) return; seen[a[0]] = 1;
+      it.push([a[0], Math.max(0, Math.min(45, Math.floor(+a[1]) || 0)), ((Math.floor(+a[2]) || 0) % 4 + 4) % 4]);
+    });
+    return { ts: Math.max(0, +o.ts || 0), on: o.on === true, it: it, m: cleanMotto(o.m) };
+  }
+  var looks = {}; /* desk key -> { av, ts, desk }: outfits from the cloud, see "looks from the cloud" */
+
+  var camMode = 'orbit', lightPref = 'auto', perfMode = 'hq', soundOn = true, seasonTheme = 'xmas', showMiniMap = true, activeSeatInfo = null;
+  var myPref = {
+    status: 'office', manual: false, day: '', roomId: '', lineNo: '', msg: '',
+    x: null, z: null, customPos: false, camMode: 'orbit', light: 'auto', perf: 'hq', sound: true, season: 'xmas',
+    sit: false, sitAct: '', hand: false,
+    av: Object.assign({}, AV0), looks: looks /* avTs: when av was last chosen, avKey: by whom */
+  };
+  try {
+    var saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (saved && typeof saved === 'object') {
+      if (saved.status) myPref.status = (saved.status === 'avail' ? 'office' : saved.status === 'break' ? 'rest' : saved.status);
+      if (saved.manual) myPref.manual = true;
+      if (saved.day) myPref.day = String(saved.day);
+      if (saved.roomId) myPref.roomId = String(saved.roomId);
+      if (saved.lineNo) myPref.lineNo = String(saved.lineNo);
+      if (saved.msg) myPref.msg = String(saved.msg).slice(0, 36);
+      if (saved.camMode === 'orbit' || saved.camMode === 'third' || saved.camMode === 'first') { myPref.camMode = saved.camMode; camMode = saved.camMode; }
+      if (saved.light === 'auto' || saved.light === 'day' || saved.light === 'eve') { myPref.light = saved.light; lightPref = saved.light; }
+      if (saved.perf === 'eco' || saved.perf === 'hq') { myPref.perf = saved.perf; perfMode = saved.perf; }
+      if (typeof saved.sound === 'boolean') { myPref.sound = saved.sound; soundOn = saved.sound; }
+      if (saved.season === 'normal' || saved.season === 'xmas' || saved.season === 'newyear' || saved.season === 'sakura') { myPref.season = saved.season; seasonTheme = saved.season; }
+      if (saved.d3 >= 5.5 && saved.d3 <= 60) myPref.d3 = +saved.d3;
+      if (saved.p3 >= 0.05 && saved.p3 <= 1.35) myPref.p3 = +saved.p3;
+      if (typeof saved.y3 === 'number' && isFinite(saved.y3)) myPref.y3 = saved.y3;
+      if (saved.mus === false) myPref.mus = false;
+      if (saved.tour) myPref.tour = 1;
+      if (saved.amb === true) myPref.amb = true;
+      if (/^\d{4}-\d\d-\d\d$/.test(saved.brief || '')) myPref.brief = saved.brief;
+      if (saved.nxFold) myPref.nxFold = 1;
+      if (saved.sit) myPref.sit = true;
+      if (+saved.cup > Date.now()) myPref.cup = +saved.cup;
+      if (+saved.bell > 0) myPref.bell = +saved.bell;
+      if (saved.kz && typeof saved.kz === 'object') myPref.kz = saved.kz;
+      if (saved.hand) myPref.hand = true;
+      if (saved.av && typeof saved.av === 'object') myPref.av = Object.assign(myPref.av, cleanAv(saved.av));
+      if (+saved.avTs > 0) myPref.avTs = +saved.avTs;
+      if (saved.avKey) myPref.avKey = String(saved.avKey);
+      if (saved.looks && typeof saved.looks === 'object') Object.keys(saved.looks).forEach(function (k) { var l = saved.looks[k]; if (l && l.av) looks[k] = { av: cleanAv(l.av), ts: +l.ts || 0, desk: cleanDesk(l.desk) }; });
+      if (saved.deskKey) { myPref.desk = cleanDesk(saved.desk); myPref.deskKey = String(saved.deskKey); }
+    }
+  } catch (e) {}
+  endOldManual();
+  /* A status or position chosen by hand belongs to that day only; from the next day the automatic placement works again */
+  function endOldManual() {
+    var td = todayYmd();
+    if ((myPref.manual || myPref.customPos || myPref.hand) && myPref.day !== td) {
+      myPref.manual = false; myPref.customPos = false; myPref.x = null; myPref.z = null; myPref.hand = false;
+      myPref.status = 'office'; myPref.roomId = ''; myPref.lineNo = ''; myPref.sit = false; myPref.sitAct = '';
+      myPref.day = td; savePref();
+    }
+  }
+  function savePref() { if (!myPref.manual || !myPref.day || myPref.day === todayYmd()) myPref.day = todayYmd(); myPref.camMode = camMode; myPref.light = lightPref; myPref.perf = perfMode; myPref.sound = soundOn; myPref.season = seasonTheme; try { localStorage.setItem(LS_KEY, JSON.stringify(myPref)); } catch (e) {} }
+
+  /* Zero-KB Optional Web Audio API Sound FX (soft musical chimes for knock / chat / 5-min meeting reminder) */
+  var audioCtx = null;
+  function playSfx(kind) {
+    if (!soundOn || D.hidden) return;
+    try {
+      if (!getAudio()) return; lastSfxAt = performance.now();
+      var t0 = audioCtx.currentTime;
+      function tone(freq, startOff, dur, vol, type) {
+        var osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+        osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, t0 + startOff);
+        g.gain.setValueAtTime(0.0001, t0 + startOff);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + startOff + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + startOff + dur);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(t0 + startOff); osc.stop(t0 + startOff + dur + 0.02);
+      }
+      if (kind === 'tick') tone(1250, 0, 0.05, 0.016, 'sine');
+      else if (kind === 'knock') { tone(523.25, 0, 0.14, 0.07, 'triangle'); tone(659.25, 0.11, 0.22, 0.07, 'triangle'); }
+      else if (kind === 'chat') { tone(783.99, 0, 0.12, 0.045, 'sine'); }
+      else if (kind === 'meet') { tone(523.25, 0, 0.16, 0.06, 'sine'); tone(659.25, 0.14, 0.16, 0.06, 'sine'); tone(783.99, 0.28, 0.30, 0.07, 'sine'); }
+      else if (kind === 'alert') { tone(440, 0, 0.12, 0.05, 'triangle'); tone(554.37, 0.1, 0.18, 0.05, 'triangle'); }
+      else if (kind === 'shutter') { tone(1200, 0, 0.045, 0.06, 'square'); tone(880, 0.045, 0.08, 0.04, 'triangle'); }
+      else if (kind === 'bell') { [0, 0.55, 1.1].forEach(function (d) { tone(1318.5, d, 0.9, 0.06, 'sine'); tone(2637, d, 0.45, 0.022, 'sine'); tone(1975.5, d, 0.6, 0.018, 'triangle'); }); }
+      else if (kind === 'pour') { tone(392, 0, 0.18, 0.03, 'sine'); tone(494, 0.12, 0.18, 0.03, 'sine'); tone(587.3, 0.24, 0.26, 0.035, 'sine'); }
+      else if (kind === 'celebrate') { tone(523.25, 0, 0.12, 0.055, 'triangle'); tone(659.25, 0.09, 0.12, 0.055, 'triangle'); tone(783.99, 0.18, 0.14, 0.06, 'triangle'); tone(1046.5, 0.28, 0.32, 0.065, 'sine'); }
+    } catch (e) {}
+  }
+
+  /* ---------- v278: sounds that tell something (all made in code, no sound files) ----------
+     Steps follow the floor under your own avatar, buttons give a short soft tick (both with the 🔊 switch).
+     Ambience = the production lines, louder when you walk closer; its own switch, off until somebody turns it on.
+     Everything you hear is also on the screen, so nothing is lost with the sound off. */
+  var ambOn = myPref.amb === true, amb = null, ambAt = 0, noiseBuf = null, lastSfxAt = 0, stepHalf = null, stepAt = 0;
+  var STEP = {
+    wood:  { type: 'bandpass', hz: 850,  q: 1.2, dur: 0.055, vol: 0.075, low: 165, lowVol: 0.045 },
+    tile:  { type: 'highpass', hz: 2600, q: 0.7, dur: 0.030, vol: 0.022, low: 260, lowVol: 0.016 },
+    grass: { type: 'bandpass', hz: 3200, q: 0.6, dur: 0.110, vol: 0.030, low: 0,   lowVol: 0 },
+    rug:   { type: 'lowpass',  hz: 480,  q: 0.5, dur: 0.070, vol: 0.060, low: 105, lowVol: 0.030 }
+  };
+  function getAudio() {
+    var AC = W.AudioContext || W.webkitAudioContext; if (!AC) return null;
+    if (!audioCtx) { var ua = navigator.userActivation; if (ua && !ua.hasBeenActive) return null; audioCtx = new AC(); } /* browsers want a click first */
+    if (audioCtx.state !== 'running' && audioCtx.resume) { var p = audioCtx.resume(); if (p && p.catch) p.catch(function () {}); }
+    return audioCtx;
+  }
+  function getNoise(ac) {
+    if (noiseBuf) return noiseBuf;
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  function floorAt(x, z) {
+    if (x >= -55 && x <= -5 && z >= -34 && z <= -2) return Math.hypot(x + 29, z + 9.5) < 8.5 ? 'rug' : 'wood';
+    if (x >= 37 && x <= 55 && z >= 4 && z <= 35) return x >= 38.4 && x <= 53.6 && z >= 5 && z <= 26 ? 'wood' : 'grass';
+    return 'tile';
+  }
+  function playStep(kind) {
+    if (!soundOn || D.hidden) return;
+    try {
+      var ac = getAudio(); if (!ac || ac.state !== 'running') return;
+      var p = STEP[kind], t = ac.currentTime, v = 0.85 + Math.random() * 0.3;
+      var n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+      n.buffer = getNoise(ac); f.type = p.type; f.frequency.value = p.hz * v; f.Q.value = p.q;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(p.vol * v, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + p.dur);
+      n.connect(f); f.connect(g); g.connect(ac.destination); n.start(t, Math.random() * 1.8, p.dur + 0.02);
+      if (p.low) {
+        var o = ac.createOscillator(), og = ac.createGain();
+        o.frequency.setValueAtTime(p.low * v, t); o.frequency.exponentialRampToValueAtTime(p.low * 0.6, t + 0.06);
+        og.gain.setValueAtTime(0.0001, t); og.gain.exponentialRampToValueAtTime(p.lowVol, t + 0.006); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+        o.connect(og); og.connect(ac.destination); o.start(t); o.stop(t + 0.09);
+      }
+    } catch (e) {}
+  }
+  /* One step each time a leg swings through, so it matches the picture */
+  function stepSound(a, now) {
+    if (!a._moving) { stepHalf = null; return; }
+    var h = Math.floor(a.walkPhase / Math.PI); if (h === stepHalf) return;
+    if (stepHalf != null && now - stepAt > 170) { stepAt = now; playStep(floorAt(a.x, a.z)); }
+    stepHalf = h;
+  }
+  function uiTick() { if (performance.now() - lastSfxAt > 90) playSfx('tick'); } /* not on top of a sound the button already made */
+
+  function ambStart(ac) {
+    var m = ac.createGain(); m.gain.value = 0; m.connect(ac.destination); m.gain.setTargetAtTime(1, ac.currentTime, 0.4);
+    function lane() { var g = ac.createGain(), p = ac.createStereoPanner ? ac.createStereoPanner() : null; g.gain.value = 0; if (p) { g.connect(p); p.connect(m); } else g.connect(m); return { g: g, p: p }; }
+    function filt(type, hz, q) { var f = ac.createBiquadFilter(); f.type = type; f.frequency.value = hz; f.Q.value = q; return f; }
+    function loop(rate) { var n = ac.createBufferSource(); n.buffer = getNoise(ac); n.loop = true; n.playbackRate.value = rate; n.start(); src.push(n); return n; }
+    function osc(type, hz) { var o = ac.createOscillator(); o.type = type; o.frequency.value = hz; o.start(); src.push(o); return o; }
+    var src = [], line = lane();
+    /* line: motor hum (high enough for a laptop speaker) + a gentle regular air puff */
+    var hl = filt('lowpass', 430, 0.5), hg = ac.createGain(); hg.gain.value = 0.55;
+    osc('sawtooth', 98).connect(hl); osc('sawtooth', 147.6).connect(hl); hl.connect(hg); hg.connect(line.g);
+    var pb = filt('bandpass', 1500, 0.8), pg = ac.createGain(), pd = ac.createGain(); pg.gain.value = 0; pd.gain.value = 0.35;
+    loop(1).connect(pb); pb.connect(pg); pg.connect(line.g); osc('sine', 1.1).connect(pd); pd.connect(pg.gain);
+    return { m: m, src: src, line: line };
+  }
+  function ambStop() {
+    if (!amb) return; var a = amb, t = audioCtx.currentTime; amb = null; ambAt = 0;
+    a.m.gain.cancelScheduledValues(t); a.m.gain.setTargetAtTime(0, t, 0.08);
+    setTimeout(function () { a.src.forEach(function (s) { try { s.stop(); } catch (e) {} s.disconnect(); }); a.m.disconnect(); }, 500);
+  }
+  function ambLevels(x, z) { /* 0..1: how close is the nearest line */
+    var n = null, nd = 1e9;
+    LINES.forEach(function (b) { var d = Math.hypot(x - b.cx, z - b.cz); if (d < nd) { nd = d; n = b; } });
+    var l = Math.max(0, Math.min(1, (16 - nd) / 13)); return { line: l * l, near: n };
+  }
+  function stepAmb(now, me) {
+    if (!ambOn) { if (amb) ambStop(); return; }
+    if (now - ambAt < 200) return; ambAt = now;
+    try {
+      var ac = getAudio(); if (!ac || ac.state !== 'running') return;
+      if (!amb) amb = ambStart(ac);
+      var x = me ? me.x : camRig.tx, z = me ? me.z : camRig.tz, lv = ambLevels(x, z), t = ac.currentTime, yaw = camMode === 'orbit' ? camRig.yaw : camRig.fpYaw;
+      function put(ln, vol, sx, sz) {
+        ln.g.gain.setTargetAtTime(vol, t, 0.25); if (!ln.p) return;
+        var dx = sx - x, dz = sz - z, d = Math.hypot(dx, dz);
+        ln.p.pan.setTargetAtTime(d < 0.5 ? 0 : (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d * 0.6 * Math.min(1, d / 5), t, 0.2);
+      }
+      put(amb.line, lv.line * 0.055, lv.near ? lv.near.cx : x, lv.near ? lv.near.cz : z);
+    } catch (e) {}
+  }
+  /* ---------- v284: music that goes with the season ----------
+     Old tunes that belong to everybody, played by a soft music box made in code (no sound files).
+     A bar = notes "name length" (a number = octave, length in beats, - = rest) and its chord(s), shared equally over the bar. */
+  var SONGS = {
+    jingle: { bpm: 176, beats: 4, bars: [
+      'B4 1 B4 1 B4 2|G', 'B4 1 B4 1 B4 2|G', 'B4 1 D5 1 G4 1.5 A4 .5|G', 'B4 4|G', 'C5 1 C5 1 C5 1.5 C5 .5|C', 'C5 1 B4 1 B4 1 B4 .5 B4 .5|G', 'B4 1 A4 1 A4 1 B4 1|A', 'A4 2 D5 2|D',
+      'B4 1 B4 1 B4 2|G', 'B4 1 B4 1 B4 2|G', 'B4 1 D5 1 G4 1.5 A4 .5|G', 'B4 4|G', 'C5 1 C5 1 C5 1.5 C5 .5|C', 'C5 1 B4 1 B4 1 B4 .5 B4 .5|G', 'D5 1 D5 1 C5 1 A4 1|D', 'G4 4|G',
+      'D4 1 B4 1 A4 1 G4 1|G', 'D4 3 D4 .5 D4 .5|G', 'D4 1 B4 1 A4 1 G4 1|G', 'E4 4|C', 'E4 1 C5 1 B4 1 A4 1|C', 'F#4 4|D', 'D5 1 D5 1 C5 1 A4 1|D', 'B4 4|G',
+      'D4 1 B4 1 A4 1 G4 1|G', 'D4 4|G', 'D4 1 B4 1 A4 1 G4 1|G', 'E4 3 E4 1|C', 'E4 1 C5 1 B4 1 A4 1|C', 'D5 1 D5 1 D5 1 D5 1|D', 'E5 1 D5 1 C5 1 A4 1|D', 'G4 2 - 2|G',
+      'B4 1 B4 1 B4 2|G', 'B4 1 B4 1 B4 2|G', 'B4 1 D5 1 G4 1.5 A4 .5|G', 'B4 4|G', 'C5 1 C5 1 C5 1.5 C5 .5|C', 'C5 1 B4 1 B4 1 B4 .5 B4 .5|G', 'D5 1 D5 1 C5 1 A4 1|D', 'G4 4|G'] },
+    deck: { bpm: 138, beats: 4, bars: [
+      'C5 1.5 Bb4 .5 A4 1 G4 1|F', 'F4 1 G4 1 A4 1 F4 1|F', 'G4 .5 A4 .5 Bb4 .5 G4 .5 A4 1.5 G4 .5|C F', 'F4 1 E4 1 F4 2|C F',
+      'C5 1.5 Bb4 .5 A4 1 G4 1|F', 'F4 1 G4 1 A4 1 F4 1|F', 'G4 .5 A4 .5 Bb4 .5 G4 .5 A4 1.5 G4 .5|C F', 'F4 1 E4 1 F4 2|C F',
+      'G4 1.5 A4 .5 Bb4 1 G4 1|C', 'A4 1.5 Bb4 .5 C5 1 G4 1|F C', 'A4 .5 B4 .5 C5 1 D5 .5 E5 .5 F5 1|F', 'E5 1 D5 1 C5 2|G C',
+      'C5 1.5 Bb4 .5 A4 1 G4 1|F', 'F4 1 G4 1 A4 1 F4 1|F', 'D5 .5 D5 .5 D5 .5 D5 .5 C5 1.5 Bb4 .5|Bb F', 'A4 1 G4 1 F4 2|C F'] },
+    wish: { bpm: 150, beats: 3, bars: [
+      '- 2 D4 1|G', 'G4 1 G4 .5 A4 .5 G4 .5 F#4 .5|G', 'E4 1 E4 1 E4 1|C', 'A4 1 A4 .5 B4 .5 A4 .5 G4 .5|A', 'F#4 1 D4 1 D4 1|D', 'B4 1 B4 .5 C5 .5 B4 .5 A4 .5|G', 'G4 1 E4 1 D4 .5 D4 .5|Em', 'E4 1 A4 1 F#4 1|D', 'G4 2 D4 1|G',
+      'G4 1 G4 1 G4 1|G', 'F#4 2 F#4 1|D', 'G4 1 F#4 1 E4 1|A', 'D4 2 A4 1|D', 'B4 1 A4 1 G4 1|G', 'D5 1 D4 1 D4 .5 D4 .5|G', 'E4 1 A4 1 F#4 1|D', 'G4 2 D4 1|G',
+      'G4 1 G4 .5 A4 .5 G4 .5 F#4 .5|G', 'E4 1 E4 1 E4 1|C', 'A4 1 A4 .5 B4 .5 A4 .5 G4 .5|A', 'F#4 1 D4 1 D4 1|D', 'B4 1 B4 .5 C5 .5 B4 .5 A4 .5|G', 'G4 1 E4 1 D4 .5 D4 .5|Em', 'E4 1 A4 1 F#4 1|D', 'G4 3|G'] },
+    silent: { bpm: 96, beats: 3, bars: [
+      'G4 1.5 A4 .5 G4 1|C', 'E4 3|C', 'G4 1.5 A4 .5 G4 1|C', 'E4 3|C', 'D5 2 D5 1|G', 'B4 3|G', 'C5 2 C5 1|C', 'G4 3|C', 'A4 2 A4 1|F', 'C5 1.5 B4 .5 A4 1|F', 'G4 1.5 A4 .5 G4 1|C', 'E4 3|C',
+      'A4 2 A4 1|F', 'C5 1.5 B4 .5 A4 1|F', 'G4 1.5 A4 .5 G4 1|C', 'E4 3|C', 'D5 2 D5 1|G', 'F5 1.5 D5 .5 B4 1|G', 'C5 3|C', 'E5 3|C', 'C5 1 G4 1 E4 1|C', 'G4 1.5 F4 .5 D4 1|G', 'C4 3|C'] },
+    auld: { bpm: 104, beats: 4, bars: [
+      '- 3 C4 1|F', 'F4 1.5 F4 .5 F4 1 A4 1|F', 'G4 1.5 F4 .5 G4 1 A4 1|C', 'F4 1.5 F4 .5 A4 1 C5 1|F', 'D5 3 D5 1|Bb', 'C5 1.5 A4 .5 A4 1 F4 1|F', 'G4 1.5 F4 .5 G4 1 A4 1|C', 'F4 1.5 D4 .5 D4 1 C4 1|Bb C', 'F4 3 D5 1|F',
+      'C5 1.5 A4 .5 A4 1 F4 1|F', 'G4 1.5 F4 .5 G4 1 D5 1|C', 'C5 1.5 A4 .5 A4 1 C5 1|F', 'D5 3 D5 1|Bb', 'C5 1.5 A4 .5 A4 1 F4 1|F', 'G4 1.5 F4 .5 G4 1 A4 1|C', 'F4 1.5 D4 .5 D4 1 C4 1|Bb C', 'F4 4|F'] },
+    sakura: { bpm: 84, beats: 4, bars: [
+      'A4 1 A4 1 B4 2|A5', 'A4 1 A4 1 B4 2|A5', 'A4 1 B4 1 C5 1 B4 1|A5', 'A4 1 B4 .5 A4 .5 F4 2|F5', 'E4 1 C4 1 E4 1 F4 1|A5', 'E4 1 E4 .5 C4 .5 B3 2|E5', 'A4 1 B4 1 C5 1 B4 1|A5', 'A4 1 B4 .5 A4 .5 F4 2|F5',
+      'E4 1 C4 1 E4 1 F4 1|A5', 'E4 1 E4 .5 C4 .5 B3 2|E5', 'A4 1 A4 1 B4 2|A5', 'A4 1 A4 1 B4 2|A5', 'E4 1 F4 1 B4 .5 A4 .5 F4 1|F5', 'E4 4|E5'] },
+    campus: { bpm: 92, beats: 4, bars: [ /* our own little tune for ordinary days */
+      'E4 1 G4 1 A4 2|C', 'G4 1 E4 1 D4 2|G', 'E4 1 G4 1 C5 1.5 A4 .5|Am', 'G4 4|C', 'A4 1 C5 1 D5 2|F', 'C5 1 A4 1 G4 2|C', 'E4 1 D4 1 E4 1 G4 1|Am', 'D4 4|G',
+      'E4 1 G4 1 A4 2|C', 'C5 1 A4 1 G4 2|G', 'A4 1 C5 1 E5 1.5 D5 .5|Am', 'C5 4|F', 'A4 1 G4 1 E4 2|C', 'D4 1 E4 1 G4 2|G', 'E4 1 D4 1 C4 2|C', '- 4|C'] }
+  };
+  var SEASON_SONGS = { xmas: ['jingle', 'silent', 'deck', 'wish'], newyear: ['auld'], sakura: ['sakura'], normal: ['campus'] };
+  var musOn = myPref.mus !== false, mus = null, musAt = 0, musLbl = '';
+  function noteHz(n) { var m = /^([A-G])([#b]?)(\d)$/.exec(n); return 440 * Math.pow(2, ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (+m[3] - 4) * 12 - 9) / 12); }
+  /* A song as a list of [beat, Hz, length in beats, loudness] and its total length in beats */
+  function readSong(sg) {
+    if (sg.ev) return sg; var ev = [], at = 0;
+    sg.bars.forEach(function (bar) {
+      var h = bar.split('|'), p = h[0].split(' '), b = at, ch = h[1].split(' '), span = sg.beats / ch.length;
+      for (var i = 0; i < p.length; i += 2) { if (p[i] !== '-') ev.push([b, noteHz(p[i]), +p[i + 1], 1]); b += +p[i + 1]; }
+      ch.forEach(function (c, k) { /* bass, then the other notes of the chord one after the other */
+        var m = /^([A-G][#b]?)(m|5)?$/.exec(c), root = noteHz(m[1] + '3'), third = Math.pow(2, (m[2] === 'm' ? 3 : m[2] === '5' ? 12 : 4) / 12), fifth = Math.pow(2, 7 / 12), t = at + k * span;
+        ev.push([t, root, span, 0.6]); if (span > 1) ev.push([t + 1, root * fifth, 1, 0.3]); if (span > 2) ev.push([t + 2, root * third, 1, 0.3]); if (span > 3) ev.push([t + 3, root * fifth, 1, 0.3]);
+      });
+      at += sg.beats;
+    });
+    ev.sort(function (a, b) { return a[0] - b[0]; }); sg.ev = ev; sg.len = at; return sg;
+  }
+  function musNote(ac, out, t, hz, dur, vol) {
+    var len = Math.min(2.6, 0.9 + dur);
+    [[1, 1], [2, 0.28], [4, 0.07]].forEach(function (p) {
+      var o = ac.createOscillator(), g = ac.createGain(), l = len / Math.sqrt(p[0]);
+      o.frequency.value = hz * p[0]; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * p[1], t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + l);
+      o.connect(g); g.connect(out); o.start(t); o.stop(t + l + 0.02);
+    });
+  }
+  /* Quiet while the user must not be disturbed, is in a meeting, or has all sound off */
+  function musState() {
+    if (!musOn || !soundOn) return 'off'; var me = meA(), st = (me && me.status) || myPref.status;
+    return st === 'dnd' || st === 'focus' || st === 'meeting' || play ? 'wait' : 'on';
+  }
+  function musStop() {
+    if (!mus) return; var m = mus, t = audioCtx.currentTime; mus = null;
+    m.g.gain.cancelScheduledValues(t); m.g.gain.setTargetAtTime(0, t, 0.12); setTimeout(function () { m.g.disconnect(); }, 900);
+  }
+  function stepMus(now) {
+    if (now - musAt < 150) return; musAt = now; var st = musState(); if (st !== musLbl) showMusLabel(st);
+    if (st !== 'on' || (mus && mus.season !== seasonTheme)) { musStop(); if (st !== 'on') return; }
+    try {
+      var ac = getAudio(); if (!ac || ac.state !== 'running') return; var t = ac.currentTime;
+      if (!mus) { var g = ac.createGain(); g.gain.value = 1; g.connect(ac.destination); mus = { g: g, season: seasonTheme, k: 0, i: 0, t0: t + 0.6 }; }
+      for (var guard = 0; guard < 60; guard++) {
+        var list = SEASON_SONGS[mus.season] || SEASON_SONGS.normal, sg = readSong(SONGS[list[mus.k % list.length]]), sec = 60 / sg.bpm;
+        if (mus.i >= sg.ev.length) { mus.t0 += sg.len * sec + 3.5; mus.i = 0; mus.k++; continue; } /* a short rest between two songs */
+        var e = sg.ev[mus.i], at = mus.t0 + e[0] * sec; if (at > t + 0.7) break;
+        if (at < t - 0.05) { mus.t0 += t + 0.05 - at; continue; } /* the page was busy: go on from here, no pile of late notes */
+        musNote(ac, mus.g, Math.max(t, at), e[1], e[2] * sec, e[3] * 0.032); mus.i++;
+      }
+    } catch (e) {}
+  }
+  function musLabel(st) { return st === 'on' ? '🎵 เพลง: เปิด' : st === 'wait' ? '🎵 เพลง: พักไว้' : '🎵 เพลง: ปิด'; }
+  function showMusLabel(st) {
+    musLbl = st; var b = q('#viewVOffice .vo-musbtn'); if (!b) return;
+    b.textContent = musLabel(st); b.classList.toggle('on', st !== 'off'); b.setAttribute('aria-pressed', String(st !== 'off'));
+  }
+  function showSound() { var b = q('#viewVOffice .vo-sndbtn'); if (b) { b.classList.toggle('on', soundOn); b.textContent = soundOn ? '🔊 เสียง' : '🔇 เงียบ'; } }
+  function toggleMusic() {
+    musOn = myPref.mus = musState() === 'off'; if (musOn && !soundOn) { soundOn = true; showSound(); }
+    savePref(); musAt = 0; var st = musState(); showMusLabel(st);
+    showZoneBanner(st === 'on' ? '🎵 เปิดเพลงแล้ว · เพลงเปลี่ยนตามธีมที่เลือก' : st === 'wait' ? '🎵 เปิดเพลงแล้ว · จะเล่นเมื่อออกจากประชุม โฟกัส หรือห้ามกวน' : '🎵 ปิดเพลงแล้ว');
+  }
+
+  function ambLabel() { return ambOn ? '🏭 เสียงไลน์: เปิด' : '🏭 เสียงไลน์: ปิด'; }
+
+  var sharedBoard = { items: [] }, sharedNotes = { items: [] }, sharedDesks = {};
+  try {
+    var sbLoc = JSON.parse(localStorage.getItem('ux_vo_board_v1') || 'null'); if (sbLoc && Array.isArray(sbLoc.items)) sharedBoard = sbLoc;
+    var snLoc = JSON.parse(localStorage.getItem('ux_vo_notes_v1') || 'null'); if (snLoc && Array.isArray(snLoc.items)) sharedNotes = snLoc;
+    var sdLoc = JSON.parse(localStorage.getItem('ux_vo_desks_v1') || 'null'); if (sdLoc && typeof sdLoc === 'object') sharedDesks = sdLoc;
+  } catch (e) {}
+  function saveLocalShared() {
+    try {
+      localStorage.setItem('ux_vo_board_v1', JSON.stringify(sharedBoard));
+      localStorage.setItem('ux_vo_notes_v1', JSON.stringify(sharedNotes));
+      localStorage.setItem('ux_vo_desks_v1', JSON.stringify(sharedDesks));
+    } catch (e) {}
+  }
+
+  /* ---------- Supabase Live Sync ---------- */
+  var liveRemote = {}, liveOk = false, lastPushAt = 0, pushTimer = 0, pollTimer = 0;
+  var myLastRx = null, myLastKnock = null, seenRxTs = {}, seenKnockTs = {};
+  var myChats = [], chatFeed = [], seenChatIds = {}, chatOpen = false, unreadChat = 0;
+  var speechMap = {}, floatEmojis = [];
+
+  function getDevId() {
+    try { var d = localStorage.getItem('ux_dev_id'); if (d) return d; d = 'vo' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4); localStorage.setItem('ux_dev_id', d); return d; } catch (e) { return 'vo_tmp'; }
+  }
+  function supaCfg() { var c = W.COUNTERMEASURE_CLOUD_DEFAULTS; return (c && c.supabaseUrl && c.supabaseKey && c.tableName) ? c : null; }
+  async function supaToken() {
+    try {
+      if (W.QEAuth && typeof W.QEAuth.getAccessToken === 'function') return await W.QEAuth.getAccessToken();
+      if (W.QEAuth && typeof W.QEAuth.accessToken === 'function') return W.QEAuth.accessToken();
+    } catch (e) {}
+    return '';
+  }
+  function isViewerRole() { return !!(D.body.classList.contains('qe-ro') || D.body.classList.contains('qe84-role-viewer') || W.__QE_RO); }
+  function canWriteLive() { return !isViewerRole() && navigator.onLine !== false && !!supaCfg(); }
+  async function upsertPresenceKey(recordKey, payload) {
+    if (!canWriteLive()) return false;
+    var cfg = supaCfg(), tok = await supaToken(); if (!cfg || !tok) return false;
+    var iso = new Date().toISOString();
+    try {
+      var res = await fetch(cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) + '?on_conflict=record_key', {
+        method: 'POST', mode: 'cors', cache: 'no-store',
+        headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify([{ record_key: recordKey, entity_type: 'AppConfig', payload: payload, record_date: null, updated_at: iso }])
+      });
+      if (res && res.ok) { lastSharedVer[recordKey] = iso; lastSharedMs[recordKey] = Date.parse(iso) || Date.now(); return true; }
+      return false;
+    } catch (e) { return false; }
+  }
+  /* Desk screen images stored in private Supabase Storage bucket qe-initctl/voshare/ (avoids bloating countermeasure_audit_log!) */
+  function encPath(p) { return String(p || '').split('/').map(encodeURIComponent).join('/'); }
+  async function uploadDeskImgBlob(deskKey, blob) {
+    if (!canWriteLive() || !blob) return '';
+    var cfg = supaCfg(), tok = await supaToken(); if (!cfg || !tok) return '';
+    var safeK = String(deskKey || 'u').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').slice(0, 24) || 'u';
+    var path = 'voshare/desk_' + safeK + '_' + Date.now() + '.jpg';
+    try {
+      var res = await fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/' + STORAGE_BUCKET + '/' + encPath(path), {
+        method: 'POST', mode: 'cors', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + tok, apikey: cfg.supabaseKey, 'Content-Type': 'image/jpeg' },
+        body: blob
+      });
+      if (!res || !res.ok) return '';
+      try { deskImgCache[path] = URL.createObjectURL(blob); } catch (e) {}
+      return path;
+    } catch (e) { return ''; }
+  }
+  async function deleteDeskImgPath(path) {
+    if (!isDeskImgPath(path)) return;
+    if (deskImgCache[path]) { try { URL.revokeObjectURL(deskImgCache[path]); } catch (e) {} delete deskImgCache[path]; }
+    if (!canWriteLive()) return;
+    var cfg = supaCfg(), tok = await supaToken(); if (!cfg || !tok) return;
+    try {
+      await fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/' + STORAGE_BUCKET + '/' + encPath(path), {
+        method: 'DELETE', mode: 'cors', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + tok, apikey: cfg.supabaseKey }
+      });
+    } catch (e) {}
+  }
+  function loadDeskImgUrl(imgRef, cb) {
+    if (!imgRef) { cb(''); return; }
+    if (PHOTO_OK.test(imgRef)) { cb(imgRef); return; }
+    if (!isDeskImgPath(imgRef)) { cb(''); return; }
+    if (deskImgCache[imgRef]) { cb(deskImgCache[imgRef]); return; }
+    if (deskImgLoading[imgRef]) { deskImgLoading[imgRef].push(cb); return; }
+    deskImgLoading[imgRef] = [cb];
+    var done = function (u) { var q0 = deskImgLoading[imgRef] || []; delete deskImgLoading[imgRef]; q0.forEach(function (fn) { try { fn(u); } catch (e) {} }); };
+    var cfg = supaCfg(); if (!cfg) { done(''); return; }
+    supaToken().then(function (tok) {
+      return fetch(cfg.supabaseUrl.replace(/\/$/, '') + '/storage/v1/object/authenticated/' + STORAGE_BUCKET + '/' + encPath(imgRef), {
+        mode: 'cors', headers: { Authorization: 'Bearer ' + (tok || cfg.supabaseKey), apikey: cfg.supabaseKey }
+      });
+    }).then(function (r) { if (!r || !r.ok) throw new Error('img'); return r.blob(); }).then(function (b) {
+      var u = URL.createObjectURL(b); deskImgCache[imgRef] = u; done(u);
+    }).catch(function () { done(''); });
+  }
+  function dataUrlToBlob(du) {
+    try {
+      var parts = String(du || '').split(','), bin = atob(parts[1] || ''), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: 'image/jpeg' });
+    } catch (e) { return null; }
+  }
+  async function pushMyLive(force) {
+    if (!active || !canWriteLive()) return;
+    var now = Date.now();
+    if (!force && now - lastPushAt < 1400) { clearTimeout(pushTimer); pushTimer = setTimeout(function () { pushMyLive(true); }, 1500); return; }
+    var me = actors.filter(function (a) { return a.isMe; })[0];
+    var who = currentUserNick() || (me && me.nick) || ''; if (!who) return;
+    lastPushAt = now;
+    var payload = {
+      who: who, dev: getDevId(), ts: now, at: new Date(now).toISOString(),
+      wx: me ? Number(me.tx.toFixed(1)) : -45.5, wz: me ? Number(me.tz.toFixed(1)) : -20.2,
+      yaw: me ? Number((me.yaw || 0).toFixed(2)) : Math.PI,
+      z: me ? me.zone : 'office', st: myPref.status,
+      rm: (me && me.roomId) || myPref.roomId || '', ln: (me && me.lineNo) || myPref.lineNo || '',
+      msg: myPref.msg || '', sit: myPref.sit ? 1 : 0, sitAct: myPref.sitAct || '', hand: myPref.hand ? 1 : 0, cup: myPref.cup > now ? myPref.cup : 0,
+      av: me && !looks[me.deskKey] ? myAv(me.deskKey) : null, /* with a row in the cloud there is no need to send it again and again */
+      rx: (myLastRx && now - myLastRx.t < 12000) ? myLastRx : null,
+      nk: (myLastKnock && now - myLastKnock.t < 15000) ? myLastKnock : null,
+      ch: myChats.filter(function (c) { return now - c.t < 600000; }).slice(-6)
+    };
+    if (await upsertPresenceKey(PRES_PFX + getDevId(), payload)) { liveOk = true; updateLiveDot(); }
+  }
+  function ingestChatMsg(who, txt, zLbl, ts, id, isMine) {
+    if (!id || seenChatIds[id]) return; seenChatIds[id] = 1;
+    chatFeed.push({ id: id, who: who, txt: txt, z: zLbl || 'Campus', t: ts || Date.now(), mine: !!isMine });
+    chatFeed.sort(function (a, b) { return a.t - b.t; }); if (chatFeed.length > 40) chatFeed = chatFeed.slice(-40);
+    var ac = actors.filter(function (a) { return isMine ? a.isMe : matchPerson(a, who); })[0];
+    if (ac && Date.now() - (ts || Date.now()) < 15000) speechMap[ac.id] = { txt: txt, until: performance.now() + 7500 };
+    if (!isMine && !chatOpen) { unreadChat++; updateChatBadge(); playSfx('chat'); }
+    renderChatFeed();
+  }
+  /* Split Polling: lightweight presence every 5s; heavy desk images & board checked by updated_at metadata first (saves ~95% Egress!) */
+  var lastSharedVer = {}, lastSharedMs = {}, pollCycle = 0;
+  /* ---------- v272: notes, TV board and desk screens live in rows the core does not remove after 3 days ----------
+     countermeasure-voshare:board | notes | desk_<key>. Rows under the old names are copied once.
+     An item with lo:1 is only on this computer (it was removed from the cloud, or the save failed); it goes up only when somebody asks. */
+  var shareBusy = 0, modalKind = '', LIST_MAX = { board: 18, notes: 12 };
+  function listOf(kind) { return kind === 'board' ? sharedBoard : sharedNotes; }
+  function setList(kind, st) { if (kind === 'board') sharedBoard = st; else sharedNotes = st; }
+  function listKey(kind) { return kind === 'board' ? BOARD_KEY : NOTES_KEY; }
+  function noLo(it) { var o = Object.assign({}, it); delete o.lo; return o; }
+  function hasDesk(d) { return !!(d && (d.img || d.url || d.title)); }
+  /* The cloud list wins; items that are only on this computer stay, marked */
+  function takeList(kind, items, ts) {
+    var st = listOf(kind), first = st.v !== 272, ids = {}; items.forEach(function (it) { if (it) ids[it.id] = 1; });
+    var own = (st.items || []).filter(function (it) { return it && !ids[it.id] && (it.lo || first); }).map(function (it) { return Object.assign({}, it, { lo: 1 }); });
+    setList(kind, { ts: ts || Date.now(), v: 272, items: items.filter(Boolean).map(noLo).concat(own) });
+  }
+  function takeDesk(k, p) {
+    var prev = sharedDesks[k]; if (prev && prev.lo && (prev.ts || 0) > (p.ts || 0)) return;
+    sharedDesks[k] = { title: p.title || '', url: p.url || '', img: p.img || '', by: p.by || '', ts: p.ts || Date.now() };
+  }
+  function repaint(kind, k) {
+    saveLocalShared();
+    if (kind === 'board') refreshWallTvTexture(); else if (kind === 'notes') refreshStickyBoardTexture(); else refreshDeskScreenTexture(k);
+    var m = q('#viewVOffice .vo-modal'), id = kind === 'desk' ? 'desk:' + k : kind; if (!m || !m.classList.contains('open') || modalKind !== id) return;
+    if (qa('form input', m).some(function (i) { return i.type === 'file' ? i.files.length : i.type !== 'radio' && i.value !== i.defaultValue; })) return; /* somebody is typing */
+    if (kind === 'board') openWallTvModal(); else if (kind === 'notes') openStickyNotesModal(); else openDeskScreenModal(k);
+  }
+  async function copyOldRow(key, payload) {
+    var cfg = supaCfg(), tok = canWriteLive() ? await supaToken() : ''; if (!cfg || !tok) return;
+    try {
+      await fetch(cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) + '?on_conflict=record_key', {
+        method: 'POST', mode: 'cors', cache: 'no-store',
+        headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'resolution=ignore-duplicates,return=minimal' },
+        body: JSON.stringify([{ record_key: key, entity_type: 'AppConfig', payload: payload, record_date: null, updated_at: new Date().toISOString() }])
+      });
+    } catch (e) {}
+  }
+  async function syncChangedSharedKeys(cfg, tok) {
+    if (shareBusy) return;
+    async function get(query) {
+      var r = await fetch(cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) + query, { method: 'GET', mode: 'cors', cache: 'no-store', headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok } });
+      var j = r && r.ok ? await r.json() : null; return Array.isArray(j) ? j : null;
+    }
+    try {
+      /* names and versions first; contents only for what changed */
+      var rows = await get('?select=record_key,updated_at&or=(record_key.like.' + encodeURIComponent(SHARE_PFX + '*') + ',record_key.eq.' + encodeURIComponent(OLD_PFX + 'board') + ',record_key.eq.' + encodeURIComponent(OLD_PFX + 'notes') + ',record_key.like.' + encodeURIComponent(OLD_PFX + 'desk_*') + ')&limit=120');
+      if (!rows || shareBusy) return;
+      var src = {}; /* name -> row to use; a new row beats an old one */
+      rows.forEach(function (r) {
+        var k = String((r && r.record_key) || ''), isNew = k.indexOf(SHARE_PFX) === 0, n = isNew ? k.slice(SHARE_PFX.length) : k.indexOf(OLD_PFX) === 0 ? k.slice(OLD_PFX.length) : ''; if (!n) return;
+        if (isNew || !src[n]) src[n] = { rk: k, ver: String(r.updated_at || ''), old: !isNew };
+      });
+      var want = Object.keys(src).filter(function (n) {
+        var s0 = src[n], prevV = lastSharedVer[s0.rk], prevM = lastSharedMs[s0.rk] || 0, curM = Date.parse(s0.ver) || 0;
+        if (prevV === s0.ver) return false;
+        if (prevM && curM && Math.abs(curM - prevM) < 1500) { lastSharedVer[s0.rk] = s0.ver; return false; }
+        return true;
+      }), got = [];
+      if (want.length) {
+        got = await get('?select=record_key,payload,updated_at&record_key=in.(' + encodeURIComponent(want.map(function (n) { return '"' + src[n].rk.replace(/"/g, '') + '"'; }).join(',')) + ')');
+        if (!got || shareBusy) return;
+      }
+      got.forEach(function (row) {
+        var n = want.filter(function (x) { return src[x].rk === row.record_key; })[0], p = row.payload; if (!n || !p) return;
+        lastSharedVer[row.record_key] = String(row.updated_at || '');
+        if (src[n].old) copyOldRow(SHARE_PFX + n, p);
+        if (n === 'board' || n === 'notes') { if (Array.isArray(p.items)) { takeList(n, p.items, p.ts); repaint(n); } }
+        else if (n.indexOf('desk_') === 0) { takeDesk(n.slice(5), p); repaint('desk', n.slice(5)); }
+        else if (n.indexOf('profile_') === 0) takeLook(n.slice(8), p);
+        else teamIn(n, p);
+      });
+      dropLooks(src);
+      /* not in the cloud at all: this computer has the only copy */
+      ['board', 'notes'].forEach(function (n) { var st = listOf(n); if (!src[n] && (st.items || []).some(function (it) { return it && !it.lo; })) { st.items.forEach(function (it) { it.lo = 1; }); st.v = 272; repaint(n); } });
+      Object.keys(sharedDesks).forEach(function (k) { if (!src['desk_' + k] && hasDesk(sharedDesks[k]) && !sharedDesks[k].lo) { sharedDesks[k].lo = 1; repaint('desk', k); } });
+    } catch (e) {}
+  }
+  /* Changes the newest cloud list, so that two people adding notes do not overwrite each other */
+  async function editList(kind, fn) {
+    shareBusy++;
+    try {
+      if (!canWriteLive()) return false;
+      var rows = await ackGet('record_key=in.(' + encodeURIComponent('"' + listKey(kind) + '","' + OLD_PFX + kind + '"') + ')'); if (!rows) return false;
+      var row = rows.filter(function (r) { return r.record_key === listKey(kind); })[0] || rows[0], base = row && row.payload && Array.isArray(row.payload.items) ? row.payload.items : [];
+      var items = fn(base.filter(Boolean).map(noLo)).slice(0, LIST_MAX[kind]), ts = Date.now();
+      if (!await upsertPresenceKey(listKey(kind), { kind: kind, ts: ts, items: items })) return false;
+      takeList(kind, items, ts); return true;
+    } finally { shareBusy--; }
+  }
+  function shareFail() { say('⚠️ ส่งขึ้น Cloud ไม่สำเร็จ ตรวจการล็อกอินหรืออินเทอร์เน็ต'); }
+  async function addItem(kind, it) {
+    var st = listOf(kind); st.items = [Object.assign({ lo: 1 }, it)].concat(st.items || []); repaint(kind); /* shown at once, marked until it is saved */
+    if (await editList(kind, function (a) { return [it].concat(a); })) { if (kind === 'notes') earn('note', it.id); } else say('⚠️ ส่งขึ้น Cloud ไม่สำเร็จ เก็บไว้เฉพาะเครื่องนี้ก่อน');
+    repaint(kind);
+  }
+  async function changeItem(kind, id, fn) { /* fn returns the changed item, or null to delete it */
+    var st = listOf(kind), before = st.items || [], it = before.filter(function (x) { return x.id === id; })[0]; if (!it) return;
+    var apply = function (a) { return a.map(function (x) { return x.id === id ? fn(Object.assign({}, x)) : x; }).filter(Boolean); };
+    st.items = apply(before); repaint(kind);
+    if (it.lo) return;
+    if (!await editList(kind, apply)) { listOf(kind).items = before; shareFail(); }
+    repaint(kind);
+  }
+  async function pushSharedDesk(key, dataObj) {
+    var prev = sharedDesks[key]; sharedDesks[key] = Object.assign({}, dataObj); shareBusy++;
+    var ok = false; repaint('desk', key);
+    try { ok = await upsertPresenceKey(DESK_PFX + key, Object.assign({ kind: 'desk', key: key, ts: Date.now() }, dataObj)); } finally { shareBusy--; }
+    if (!ok) { if (hasDesk(dataObj)) sharedDesks[key].lo = 1; else if (prev) sharedDesks[key] = prev; }
+    repaint('desk', key); return ok;
+  }
+  /* "Send to the cloud" for what is only on this computer */
+  async function shareUp(what, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังส่ง…'; }
+    var ok, k;
+    if (what.indexOf('desk:') === 0) {
+      k = what.slice(5); var d = sharedDesks[k]; if (!d) return;
+      var imgVal = d.img || '';
+      if (PHOTO_OK.test(imgVal)) {
+        var upPath = await uploadDeskImgBlob(k, dataUrlToBlob(imgVal));
+        if (upPath) imgVal = upPath;
+      }
+      ok = await pushSharedDesk(k, { title: d.title, url: d.url, img: imgVal, by: d.by, ts: Date.now() });
+    } else {
+      var own = (listOf(what).items || []).filter(function (it) { return it.lo; }).map(noLo);
+      ok = await editList(what, function (a) { return a.concat(own.filter(function (o) { return !a.some(function (x) { return x.id === o.id; }); })); });
+      repaint(what);
+    }
+    if (!ok) { shareFail(); if (btn) { btn.disabled = false; btn.textContent = '☁️ ส่งขึ้น Cloud'; } return; }
+    var left = k ? 0 : (listOf(what).items || []).filter(function (it) { return it.lo; }).length;
+    say(left ? '☁️ ส่งแล้ว แต่บอร์ดเต็ม เหลือเฉพาะเครื่องนี้ ' + left + ' รายการ' : '☁️ ส่งขึ้น Cloud แล้ว ทีมเห็นเหมือนกัน');
+  }
+  function loHtml(what, n) {
+    return n ? '<div class="vo-lo"><p>💻 <b>' + (what.indexOf('desk:') === 0 ? 'สิ่งที่แชร์นี้' : n + ' รายการ') + 'อยู่เฉพาะเครื่องนี้</b> คนอื่นยังไม่เห็น</p>' + (isViewerRole() ? '' : '<button type="button" class="btn-g" data-share-up="' + esc(what) + '">☁️ ส่งขึ้น Cloud</button>') + '</div>' : '';
+  }
+  function loCount(kind) { return (listOf(kind).items || []).filter(function (it) { return it.lo; }).length; }
+  async function pollRemoteLive() {
+    if (!active || D.hidden || navigator.onLine === false) return;
+    var cfg = supaCfg(), tok = await supaToken(); if (!cfg || !tok) return;
+    try {
+      var url = cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) +
+        '?select=record_key,payload,updated_at&record_key=like.' + encodeURIComponent(PRES_PFX + '*') +
+        '&record_key=not.like.' + encodeURIComponent(OLD_PFX + 'desk_*') +
+        '&record_key=neq.' + encodeURIComponent(OLD_PFX + 'board') +
+        '&record_key=neq.' + encodeURIComponent(OLD_PFX + 'notes') + '&order=updated_at.desc&limit=25';
+      var res = await fetch(url, { method: 'GET', mode: 'cors', cache: 'no-store', headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok } });
+      if (!res || !res.ok) return;
+      var rows = await res.json(); liveOk = true; updateLiveDot();
+      var myDev = getDevId(), myNick = norm(currentUserNick()), now = Date.now(), nextMap = {};
+      (Array.isArray(rows) ? rows : []).forEach(function (row) {
+        var rk = row && row.record_key, p = row && row.payload; if (!rk || !p) return;
+        if (!p.who || p.off || p.dev === myDev) return;
+        var ts = Number(p.ts) || Date.parse(row.updated_at || '') || 0; if (now - ts > 95000) return;
+        var nk = norm(p.who); if (!nextMap[nk] || ts > nextMap[nk].ts) nextMap[nk] = Object.assign({}, p, { ts: ts });
+      });
+      liveRemote = nextMap;
+      Object.keys(liveRemote).forEach(function (nk) {
+        var p = liveRemote[nk];
+        if (p.rx && p.rx.e && p.rx.t && !seenRxTs[nk + ':' + p.rx.t] && now - p.rx.t < 10000) { seenRxTs[nk + ':' + p.rx.t] = 1; var ac = actors.filter(function (a) { return matchPerson(a, p.who); })[0]; if (ac) spawnFloatEmoji(ac.id, p.rx.e); if (p.rx.e === '🔔') ringFx(p.who); }
+        if (p.nk && p.nk.v !== 2 && p.nk.to && p.nk.t && !seenKnockTs[nk + ':' + p.nk.t] && now - p.nk.t < 14000) { seenKnockTs[nk + ':' + p.nk.t] = 1; if (myNick && (norm(p.nk.to) === myNick || myNick.indexOf(norm(p.nk.to)) >= 0) && myPref.status !== 'dnd') showKnockToast(p.who); }
+        if (Array.isArray(p.ch)) p.ch.forEach(function (cm) { if (cm && cm.id && cm.txt) ingestChatMsg(p.who, cm.txt, cm.z, cm.t, cm.id, false); });
+      });
+      if (pollCycle++ % 3 === 0) { syncChangedSharedKeys(cfg, tok); pollAcks(); flushKz(); }
+      syncWorld(false);
+    } catch (e) {}
+  }
+  function startLiveLoops() {
+    clearInterval(pollTimer); pollCycle = 0; pushMyLive(true); pollRemoteLive();
+    pollTimer = setInterval(function () { if (!active || D.hidden) return; pollRemoteLive(); if (Date.now() - lastPushAt > 24000) pushMyLive(true); }, 5000);
+  }
+  function stopLiveLoops() { clearInterval(pollTimer); clearTimeout(pushTimer); }
+  W.addEventListener('pagehide', function () {
+    if (!active || !canWriteLive()) return;
+    try {
+      var cfg = supaCfg(), tok = W.QEAuth && typeof W.QEAuth.accessToken === 'function' ? W.QEAuth.accessToken() : ''; if (!cfg || !tok) return;
+      var iso = new Date().toISOString();
+      fetch(cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) + '?on_conflict=record_key', {
+        method: 'POST', keepalive: true, mode: 'cors',
+        headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify([{ record_key: PRES_PFX + getDevId(), entity_type: 'AppConfig', payload: { who: currentUserNick(), dev: getDevId(), off: 1, at: iso }, record_date: null, updated_at: iso }])
+      });
+    } catch (e) {}
+  });
+
+  function sendReaction(emoji) { var me = actors.filter(function (a) { return a.isMe; })[0]; if (me) spawnFloatEmoji(me.id, emoji); myLastRx = { e: emoji, t: Date.now() }; pushMyLive(true); }
+  function sendKnock(targetNick) {
+    var target = actors.filter(function (a) { return matchPerson(a, targetNick); })[0];
+    if (target && target.halo === 'dnd') { if (typeof W.toast === 'function') W.toast('⛔ ' + target.nick + ' เปิดโหมดห้ามรบกวน (DND) อยู่ครับ'); return; }
+    var me = actors.filter(function (a) { return a.isMe; })[0]; if (me) spawnFloatEmoji(me.id, '👋');
+    var nf = W.QEVNotify; if (isViewerRole()) { say('โหมดดูอย่างเดียว เคาะโต๊ะไม่ได้'); return; }
+    myLastKnock = { to: targetNick, t: Date.now(), v: nf ? 2 : 1 }; myLastRx = { e: '👋', t: Date.now() }; pushMyLive(true);
+    if (!nf) { say('👋 เคาะโต๊ะ ' + targetNick + ' แล้ว'); return; }
+    nf.knock(targetNick).then(function (r) { say(r === 'ok' ? '👋 เคาะโต๊ะ ' + targetNick + ' แล้ว จะแจ้งเมื่อขึ้นหน้าจอของอีกฝ่าย' : '⚠️ เคาะโต๊ะไม่สำเร็จ ตรวจการล็อกอินหรืออินเทอร์เน็ต'); });
+  }
+  function showKnockToast(fromWho) {
+    var box = q('#viewVOffice .vo-knock-box'); if (!box) return;
+    playSfx('knock');
+    var el = D.createElement('div'); el.className = 'vo-knock';
+    el.innerHTML = '<span>👋 <b>' + esc(fromWho) + '</b> เคาะโต๊ะทักทายคุณ!</span><button type="button" class="vo-kbtn">โบกมือกลับ 👋</button>';
+    el.querySelector('.vo-kbtn').addEventListener('click', function () { sendKnock(fromWho); el.remove(); });
+    box.appendChild(el); setTimeout(function () { if (el.parentNode) el.remove(); }, 9000);
+  }
+  function updateLiveDot() {
+    var el = q('#viewVOffice .vo-live'); if (!el) return;
+    el.classList.toggle('on', liveOk);
+    el.title = liveOk ? ('Live Tracking ออนไลน์ข้ามเบราว์เซอร์ทำงานอยู่ (' + (Object.keys(liveRemote).length + 1) + ' เครื่อง)') : 'โหมดเครื่องนี้ (รอเชื่อมต่อ Cloud)';
+  }
+  function sendCampusChat(txt) {
+    var clean = String(txt || '').trim().slice(0, 120); if (!clean) return;
+    var me = actors.filter(function (a) { return a.isMe; })[0], who = currentUserNick() || (me && me.nick) || 'Me';
+    var msg = { id: getDevId() + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), txt: clean, z: me ? currentLocShort(me) : 'Office', t: Date.now() };
+    myChats.push(msg); if (myChats.length > 10) myChats = myChats.slice(-10);
+    ingestChatMsg(who, msg.txt, msg.z, msg.t, msg.id, true); pushMyLive(true);
+  }
+  function currentLocShort(a) {
+    if (a.roomId) { var r = ROOM_DEFS.filter(function (x) { return x.id === a.roomId; })[0]; return r ? r.short : 'ประชุม'; }
+    if (a.lineNo) return a.lineNo;
+    return a.zone === 'gemba' ? 'Gemba' : a.zone === 'qc' ? 'QC ABS' : a.zone === 'rest' ? 'โรงอาหาร' : a.zone === 'meeting' ? 'ห้องประชุม' : 'Office';
+  }
+
+  /* ---------- Read-Only App Data Readers ---------- */
+  function photoSrc(key) {
+    try { var v = localStorage.getItem(PFX + String(key).toLowerCase().replace(/[^a-z0-9_-]+/g, '_')); return typeof v === 'string' && v.length < 130000 && PHOTO_OK.test(v) ? v : ''; } catch (e) { return ''; }
+  }
+  function currentUserNick() {
+    try { var c = W.SPDB && W.SPDB.collab; if (c && c.who) { var w = c.who(); if (w) return (W.QEPeople && W.QEPeople.display ? W.QEPeople.display(w) : w); } } catch (e) {}
+    try { var m = localStorage.getItem('ux_me'); if (m) return m; } catch (e) {}
+    var sb = q('#qe105Sb .qe105-ac b'); return sb ? (sb.textContent || '').trim() : '';
+  }
+  function hashStr(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return Math.abs(h); }
+  function charAppearance(nick, color, customAv) {
+    var nk = norm(nick), h = hashStr(nk || 'qe');
+    var isFem = /natcha|earn|ณัฐชา|ชลกานต์|จูน|ปุ้ย|แนน|ฝ้าย|แพรว|น้ำ|เมย์|ตาล/i.test(nk);
+    var hairs = ['#1e293b', '#3b2416', '#292524', '#451a03', '#1f2937'];
+    var skins = ['#fde6d2', '#f9d8be', '#f5cca9', '#fbe0ca'];
+    var base = {
+      shirt: color || '#4f46e5', hairCol: hairs[h % hairs.length], skin: skins[(h >> 3) % skins.length],
+      hairStyle: isFem ? (h % 2 === 0 ? 'bob' : 'pony') : (h % 3 === 0 ? 'part' : h % 3 === 1 ? 'spiky' : 'neat'),
+      glasses: (h % 5 === 0), hat: 'none', prop: 'auto', deskStyle: 'minimal', outfit: 'shirt', buddy: 'none', isFem: isFem
+    };
+    if (customAv && typeof customAv === 'object') {
+      customAv = cleanAv(customAv);
+      if (customAv.shirt) base.shirt = customAv.shirt;
+      if (customAv.hairCol) base.hairCol = customAv.hairCol;
+      if (customAv.hairStyle) base.hairStyle = customAv.hairStyle;
+      if (typeof customAv.glasses === 'boolean') base.glasses = customAv.glasses;
+      if (customAv.hat) base.hat = customAv.hat;
+      if (customAv.prop) base.prop = customAv.prop;
+      if (customAv.deskStyle) base.deskStyle = customAv.deskStyle;
+      if (customAv.outfit) base.outfit = customAv.outfit;
+      if (customAv.buddy) base.buddy = customAv.buddy;
+    }
+    return base;
+  }
+  function isLeaderPerson(p) { return /benz|บุลากร/i.test((p.nick || '') + ' ' + (p.name || '')); }
+  function deskKeyFor(p) { return norm(p.nick || p.id).replace(/[^a-z0-9ก-๙_-]+/g, '_') || 'member'; }
+
+  function loadPeople() {
+    var list = [], seen = {}, PALETTE = ['#4f46e5', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#ef4444'];
+    function add(p) { var nk = norm(p.nick || p.short || p.name); if (!nk || seen[nk] || nk === 'qe all' || nk === 'guest') return; seen[nk] = true; p.isLeader = isLeaderPerson(p); p.deskKey = deskKeyFor(p); p.look = charAppearance(p.nick, p.color, null); list.push(p); }
+    try {
+      var mj = JSON.parse(localStorage.getItem('qe_mainjobs_data_v2') || 'null');
+      var org = mj && (mj.org || (mj.data && mj.data.org));
+      if (org && Array.isArray(org.members)) {
+        org.members.forEach(function (m, idx) {
+          var nick = m.nick || m.short || m.name || ('Member ' + (idx + 1));
+          add({ id: m.id || ('m' + idx), key: 'm:' + (m.id || idx), nick: nick, name: m.name || nick, mail: m.mail || '', color: m.color || PALETTE[idx % PALETTE.length], photo: photoSrc('m:' + (m.id || idx)) });
+        });
+      }
+      if (org && org.chart && org.chart.sect && (org.chart.sect.rep || org.chart.sect.name)) {
+        var s = org.chart.sect, nm = s.rep || s.name, mNick = /\(([^)]+)\)\s*$/.exec(nm);
+        add({ id: 'sect', key: 'sect', nick: mNick ? mNick[1].trim() : nm, name: nm, mail: s.mail || '', color: '#0ea5e9', photo: photoSrc('sect') });
+      }
+    } catch (e) {}
+    if (!list.length) ['Benz', 'Earn', 'Mana', 'Natcha'].forEach(function (n, idx) { add({ id: 'd' + idx, key: 'd' + idx, nick: n, name: n, mail: '', color: PALETTE[idx], photo: '' }); });
+    list.sort(function (a, b) { return (b.isLeader ? 1 : 0) - (a.isLeader ? 1 : 0); });
+    return list;
+  }
+  function matchPerson(person, label) {
+    if (!label) return false;
+    var a = norm(label); if (!a) return false;
+    var disp = (W.QEPeople && W.QEPeople.display) ? norm(W.QEPeople.display(label)) : '';
+    var cands = [norm(person.nick), norm(person.name), norm((person.mail || '').split('@')[0]), norm(person.id)];
+    var firstWord = a.split(' ')[0], aliasA = TH_ALIAS[firstWord] || TH_ALIAS[a] || '';
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i]; if (!c) continue;
+      if (c === a || (disp && c === disp)) return true;
+      if (aliasA && (c === aliasA || c.indexOf(aliasA) >= 0)) return true;
+      if (c.length >= 3 && (a.indexOf(c) >= 0 || (c.indexOf(firstWord) >= 0 && firstWord.length >= 3))) return true;
+    }
+    return false;
+  }
+  function loadOnlineMap(people) {
+    var map = {};
+    try {
+      var arr = W.SPDB && W.SPDB.collab && W.SPDB.collab.online ? W.SPDB.collab.online() : [];
+      if (Array.isArray(arr)) arr.forEach(function (o) {
+        var who = (o && (o.who || o.name || o.email)) || '', disp = (W.QEPeople && W.QEPeople.display) ? W.QEPeople.display(who) : who;
+        people.forEach(function (p) { if (matchPerson(p, who) || matchPerson(p, disp)) map[p.id] = { tab: o.tab || 'ออนไลน์', mine: !!o.mine }; });
+      });
+    } catch (e) {}
+    return map;
+  }
+  function parseHm(s) { var m = /(\d{1,2})[:.](\d{2})/.exec(String(s || '')); return m ? (+m[1] * 60 + +m[2]) : -1; }
+  function shortLoc(s, maxLen) {
+    var t = String(s || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s*&\s*MS\.?\s*Teams?/ig, '').replace(/\s+/g, ' ').trim();
+    if (!t) t = String(s || '').trim();
+    return t.length > (maxLen || 20) ? (t.slice(0, (maxLen || 20) - 1) + '…') : t;
+  }
+  function matchMeetingTarget(roomStr) {
+    var rs = String(roomStr || '').trim();
+    if (!rs) return { kind: 'teams', zone: 'office', roomId: '', lineNo: '', badge: '📹 ประชุม MS Teams' };
+    /* 1) Numbered SA-Meeting Rooms 1..12 (checked before MS Teams so "MS-Team & Room 8" enters Room 8!) */
+    var rmNum = /(?:sa[-\s]*)?(?:meeting\s*)?room\s*0?(1[0-2]|[1-9])\b/i.exec(rs);
+    if (rmNum) { var rid = 'mr' + (+rmNum[1]); return { kind: 'room', zone: 'meeting', roomId: rid, lineNo: '', badge: '🗓️ Room ' + (+rmNum[1]) }; }
+    /* 2) SA-PL HALL */
+    if (/pl\s*-?\s*hall/i.test(rs)) return { kind: 'room', zone: 'meeting', roomId: 'plh', lineNo: '', badge: '🗓️ SA-PL HALL' };
+    /* 3) Co-working room (ห้องถ่ายเอกสารเก่า) */
+    if (/co-?work|ถ่ายเอกสาร|copy/i.test(rs)) return { kind: 'room', zone: 'meeting', roomId: 'cowk', lineNo: '', badge: '🗓️ Co-working' };
+    /* 4) Gemba Line AS-xxx (checked BEFORE ABS Rest zone so "ห้องพักเบรค & AS187" / "ABS zone & AS142" goes to the line!) */
+    var lnM = /\bAS[-\s]*0*(\d{2,4})\b/i.exec(rs);
+    if (lnM) {
+      var lcode = 'AS-' + lnM[1];
+      var exactBay = LINES.filter(function (b) { return normLineCode(b.no) === normLineCode(lcode); })[0];
+      var finalNo = exactBay ? exactBay.no : lcode;
+      return { kind: 'gemba', zone: 'gemba', roomId: '', lineNo: finalNo, badge: '🏭 หน้าไลน์ ' + finalNo };
+    }
+    /* 5) Canteen */
+    if (/canteen|โรงอาหาร/i.test(rs)) return { kind: 'rest', zone: 'rest', roomId: '', lineNo: '', badge: '🍽️ ' + shortLoc(rs, 18) };
+    /* 6) Offsite / Supplier / Restaurant */
+    if (/ร้านอาหาร|อีสานเด้อ|ypc|precision|co\.,?\s*ltd|province|ซอย|โรงแรม|hotel|supplier|customer|นอกสถานที่|ข้างนอก/i.test(rs)) {
+      return { kind: 'rest', zone: 'rest', roomId: '', lineNo: '', badge: '🚗 นอกสถานที่ · ' + shortLoc(rs, 15) };
+    }
+    /* 7) ABS Rest zone & Asakai */
+    if (/\babs\b|asakai|rest\s*(?:zone|area)|break\s*(?:zone|room)|brake\s*room|ห้องพักเบรค/i.test(rs)) {
+      return { kind: 'room', zone: 'meeting', roomId: 'absz', lineNo: '', badge: '🗓️ ABS Rest zone' };
+    }
+    /* 8) Online-only (MS Teams / Microsoft Virtual Event / SA-Monthly Schedule & MS. Team / countermeasure_records) */
+    var strippedOnline = rs.replace(/(?:sa-?monthly\s*schedule|ms\.?\s*teams?|microsoft\s*teams?|teams?|online|zoom|โฮสต์เสมือน[^\n]*|countermeasure_records)/ig, '').replace(/[&/,+\-().\s]+/g, '');
+    if (!strippedOnline) return { kind: 'teams', zone: 'office', roomId: '', lineNo: '', badge: '📹 ประชุม MS Teams' };
+    /* 9) Other physical rooms (PSD Room, DMM Room, SA-VISITOR CENTER, Big rack Zone, หน้าเสาธง Office 1, etc.) -> 16th room "อื่นๆ" */
+    return { kind: 'room', zone: 'meeting', roomId: 'other', lineNo: '', badge: '🗓️ ' + shortLoc(rs, 20) };
+  }
+  function loadMeetingsToday(people) {
+    var byPerson = {}, byRoom = {}, liveRooms = {}, allToday = [], now = nowMin(), cfgPeople = [];
+    try { var cfg = JSON.parse(localStorage.getItem('qe_mtg_cfg') || 'null'); if (cfg && Array.isArray(cfg.people)) cfgPeople = cfg.people; } catch (e) {}
+    var idToNames = {};
+    cfgPeople.forEach(function (cp) { if (cp && cp.id) idToNames[String(cp.id).toLowerCase()] = [cp.id, cp.name, cp.mail].concat(Array.isArray(cp.alias) ? cp.alias : []).filter(Boolean); });
+    function resolveWho(arr) { var out = []; (arr || []).forEach(function (tok) { var s = String(tok || '').trim(); if (!s) return; out.push(s); var m = idToNames[s.toLowerCase()]; if (m) out = out.concat(m); }); return out; }
+    try {
+      var raw = localStorage.getItem('qe_mtg_d_' + todayYmd()), arr = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(arr)) {
+        var dedup = {};
+        arr.forEach(function (m) {
+          if (!m || typeof m !== 'object') return;
+          var sStr = String(m.s || m.start || ''), eStr = String(m.e || m.end || ''), title = String(m.t || m.title || 'ประชุม'), roomRaw = String(m.room || m.loc || '');
+          var key = sStr + '|' + eStr + '|' + title + '|' + roomRaw; if (dedup[key]) return; dedup[key] = true;
+          var s = parseHm(sStr), e = parseHm(eStr); if (s >= 0 && (e < 0 || e <= s)) e = s + 60;
+          var isNow = s >= 0 && now >= s && now <= e, leftMin = isNow ? Math.max(1, e - now) : 0;
+          var tgt = matchMeetingTarget(roomRaw);
+          var whoT = resolveWho(Array.isArray(m.who) ? m.who : (m.who ? [m.who] : [])), invT = resolveWho(Array.isArray(m.inv) ? m.inv : []);
+          var isAll = whoT.some(function (x) { return /^all$/i.test(x); });
+          var info = {
+            title: title, time: (sStr && eStr) ? (sStr + '–' + eStr) : sStr, s: s, e: e, isNow: isNow, leftMin: leftMin,
+            roomRaw: roomRaw || 'MS Teams', kind: tgt.kind, zone: tgt.zone, roomId: tgt.roomId, lineNo: tgt.lineNo, badge: tgt.badge, attendees: []
+          };
+          people.forEach(function (p) { if (isAll || whoT.some(function (x) { return matchPerson(p, x); }) || invT.some(function (x) { return matchPerson(p, x); })) { info.attendees.push(p.nick); (byPerson[p.id] = byPerson[p.id] || []).push(info); } });
+          allToday.push(info);
+          if (tgt.roomId) {
+            (byRoom[tgt.roomId] = byRoom[tgt.roomId] || []).push(info);
+            if (isNow && !liveRooms[tgt.roomId]) liveRooms[tgt.roomId] = info;
+          }
+        });
+      }
+    } catch (e) {}
+    return { byPerson: byPerson, byRoom: byRoom, liveRooms: liveRooms, allToday: allToday };
+  }
+  function loadLeaveToday(people) {
+    var map = {};
+    try {
+      var ms = JSON.parse(localStorage.getItem('qe_missions_v1') || 'null'), d = new Date(), yr = String(d.getFullYear()), mo = String(d.getMonth() + 1), day = String(d.getDate());
+      var lv = ms && ms.years && ms.years[yr] && ms.years[yr].lv, cells = lv && lv.months && lv.months[mo] && lv.months[mo].c;
+      var LBL = { L: '🌴 ลาพักร้อน', T: '🎓 อบรม/ข้างนอก', H: '🌴 หยุดชดเชย (H)', P: '🕒 ลาไม่เต็มวัน' };
+      if (lv && Array.isArray(lv.people) && cells) {
+        lv.people.forEach(function (lp) {
+          var v = cells[lp.id + ':' + day]; if (!v || !v.k) return;
+          if (v.k === 'L' || v.k === 'T' || v.k === 'H' || v.k === 'P') {
+            var lbl = LBL[v.k] || '🌴 ไม่อยู่';
+            if (v.k === 'P' && Array.isArray(v.p) && v.p.length) lbl = '🌴 ' + v.p.map(function (x) { return (x.k === 'L' ? 'ลา ' : 'อบรม ') + x.h + ' ชม.'; }).join('+');
+            people.forEach(function (p) { if (matchPerson(p, lp.name) || matchPerson(p, lp.nick) || matchPerson(p, lp.short)) map[p.id] = lbl; });
+          }
+        });
+      }
+    } catch (e) {}
+    return map;
+  }
+  function loadTasksByPerson(people) {
+    var map = {}, allOpen = [], total = 0;
+    people.forEach(function (p) { map[p.id] = { open: 0, late: 0, items: [] }; });
+    try {
+      var list = typeof data !== 'undefined' && Array.isArray(data) ? data : (Array.isArray(W.data) ? W.data : []), td = todayYmd();
+      list.forEach(function (it) {
+        if (!it || it.qpk) return; /* Q-Patrol rows are counted from the plan itself */
+        total++;
+        if (W.QEData && W.QEData.isDone ? W.QEData.isDone(it) : it.status === 'Done') return;
+        var due = W.QEData && W.QEData.currentDue ? (W.QEData.currentDue(it) || '') : (it.due || ''), late = !!(due && due < td);
+        var rec = { issue: it.issue || it.cm || '(ไม่ระบุ)', owner: it.owner || '-', due: due, late: late, codes: lineCodesIn([it.issue, it.cm, it.model, it.line].join(' ')) };
+        allOpen.push(rec);
+        people.forEach(function (p) { if (matchPerson(p, it.owner)) { map[p.id].open++; if (late) map[p.id].late++; map[p.id].items.push(rec); } });
+      });
+    } catch (e) {}
+    allOpen.sort(function (a, b) { return (b.late ? 1 : 0) - (a.late ? 1 : 0) || String(a.due || '9999').localeCompare(String(b.due || '9999')); });
+    map._allOpen = allOpen; map._total = total;
+    return map;
+  }
+  function loadInitCtlAll() {
+    try {
+      var ic = JSON.parse(localStorage.getItem('qe_initctl_v1') || 'null');
+      if (!ic || !Array.isArray(ic.lines)) return [];
+      return ic.lines.map(function (ln) {
+        var days = (ic.days && ic.days[ln.id]) || {}, dKeys = Object.keys(days).sort();
+        var recent = dKeys.slice(-10).map(function (k) {
+          var v = days[k] || {}, out = Number(v.out) || 0, ng = Number(v.ng) || 0;
+          var hasNg = v.ng != null && v.ng !== '', pctNg = (out > 0 && hasNg) ? Number(((ng / out) * 100).toFixed(2)) : (v.ngPct != null ? Number(v.ngPct) : null);
+          return { date: k, oee: v.oee != null ? Number(v.oee) : null, out: out, ng: ng, pctNg: pctNg };
+        });
+        var withOee = recent.filter(function (r) { return r.oee != null; });
+        var latest = withOee.length ? withOee[withOee.length - 1] : (recent.length ? recent[recent.length - 1] : null);
+        var issues = (ic.issues && ic.issues[ln.id]) || [];
+        return { line: ln, recent: recent, latest: latest, openIssues: issues.filter(function (x) { return x && !(Array.isArray(x.actions) && x.actions.length ? x.actions.every(function (a) { return a.done; }) : x.done); }), totalIssues: issues.length };
+      });
+    } catch (e) { return []; }
+  }
+  function normLineCode(s) {
+    var m = /AS[-\s]*0*(\d{2,4})/i.exec(String(s || ''));
+    return m ? ('AS' + m[1]) : String(s || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
+  }
+  /* Every line number in a text: "AS0219 to AS0187" gives both, "AS285/286/288" gives all three */
+  function lineCodesIn(s) {
+    var out = {}, re = /(?:^|[^A-Za-z])AS[-\s]*0*(\d{2,4})(?!\d)((?:\s*[\/&]\s*0*\d{3}(?![\d\/]*\d{4})(?!\d))*)/gi, m, t = String(s || '');
+    while ((m = re.exec(t))) { out['AS' + m[1]] = 1; (m[2].match(/\d+/g) || []).forEach(function (d) { out['AS' + d.replace(/^0+/, '')] = 1; }); }
+    return out;
+  }
+  function dayGap(ymd) { var a = new Date(ymd + 'T00:00:00'), b = new Date(todayYmd() + 'T00:00:00'); return isFinite(a) ? Math.round((b - a) / 864e5) : 999; }
+  function loadInitCtlForLine(lineNo) {
+    var all = loadInitCtlAll(), k = normLineCode(lineNo);
+    for (var i = 0; i < all.length; i++) {
+      var lk = normLineCode((all[i].line && (all[i].line.name || all[i].line.id)) || '');
+      if (lk && k && (lk === k || lk.indexOf(k) >= 0 || k.indexOf(lk) >= 0)) return all[i];
+    }
+    return null;
+  }
+
+  /* Live QE Digital Twin: Aggregate Initial Control + Q-Patrol + Claim + Tracker status per 24 ABS Lines! */
+  var lineAndonMap = {}, remindedMtgs = (W.QEVNotify && W.QEVNotify.reminded) || {}, OEE_STALE_DAYS = 7, andonShowAll = false;
+  /* One place for the words and colours of a line status */
+  var LV = {
+    red: { ico: '🔴', col: '#dc2626', txt: 'ปัญหาคุณภาพ / เลยกำหนด' },
+    amber: { ico: '🟠', col: '#b45309', txt: 'เฝ้าระวัง' },
+    green: { ico: '🟢', col: '#16a34a', txt: 'ปกติ' },
+    none: { ico: '⚪', col: '#64748b', txt: 'ไม่มีข้อมูล OEE' }
+  };
+  function groupSame(a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }).map(function (x) { var k = a.filter(function (y) { return y === x; }).length; return k > 1 ? x + ' (' + k + ' รายการ)' : x; }); }
+  function lineStatus(no) { return (replay && replay.map[no]) || liveStatus(no); }
+  function liveStatus(no) { return lineAndonMap[no] || { level: 'none', reasons: [], ic: null, note: 'ยังไม่มีข้อมูล %OEE' }; }
+  /* Same rule as the Q-Patrol status in Main QE Jobs: a postponed round is a delay only when no later round covers it */
+  function qpDelay(it, td) {
+    var evs = it.evs || [];
+    if (!evs.length) return it.stQ === 'Delay';
+    function last(tp) { var a = evs.filter(function (x) { return x.type === tp && x.st !== 'cancel'; }).sort(function (x, y) { return String(x.pd || '').localeCompare(String(y.pd || '')); }); return a[a.length - 1] || null; }
+    function isPlan(x) { return x.st === 'plan' && /^\d{4}-\d{2}-\d{2}$/.test(String(x.pd || '')); }
+    var lp = last('pre'), lq = last('patrol');
+    if (lp && lp.st === 'done' && lq && lq.st === 'done' && !evs.some(function (x) { return x.st === 'plan' || x.st === 'postponed'; })) return false;
+    if (it.stQ === 'TBC') return false;
+    return it.stQ === 'Delay' || evs.some(function (x) {
+      if (isPlan(x)) return x.pd < td;
+      if ((x.st !== 'postponed' && x.st !== 'past') || (x.type !== 'pre' && x.type !== 'patrol')) return false;
+      var l = last(x.type);
+      return !(l && l.st === 'done') && !evs.some(function (y) { return y.type === x.type && isPlan(y) && y.pd >= td; });
+    });
+  }
+  function computeAllLineAndons() {
+    var map = {}, td = todayYmd();
+    var d7 = new Date(); d7.setDate(d7.getDate() + 7);
+    var soon7 = d7.getFullYear() + '-' + pad(d7.getMonth() + 1) + '-' + pad(d7.getDate());
+    var icAll = loadInitCtlAll();
+    var mj = null; try { mj = JSON.parse(localStorage.getItem('qe_mainjobs_data_v2') || 'null'); } catch (e) {}
+    var qpItems = ((mj && mj.claimPlan && Array.isArray(mj.claimPlan.items)) ? mj.claimPlan.items : []).filter(Boolean).map(function (it) {
+      var c = lineCodesIn(it.line); if (!Object.keys(c).length) c = lineCodesIn([it.topic, it.part, it.proc].join(' '));
+      return { it: it, codes: c, delay: qpDelay(it, td), next: (it.evs || []).filter(function (e) { return e.st === 'plan' && e.pd >= td && e.pd <= soon7; }).map(function (e) { return e.pd; }).sort()[0] || '' };
+    });
+    var trList = []; try { trList = (typeof data !== 'undefined' && Array.isArray(data)) ? data : (Array.isArray(W.data) ? W.data : []); } catch (e) {}
+    trList = trList.filter(function (t) { return t && !t.qpk && !(W.QEData && W.QEData.isDone ? W.QEData.isDone(t) : t.status === 'Done'); }).map(function (t) {
+      return { t: t, codes: lineCodesIn([t.issue, t.cm, t.model, t.line].join(' ')), due: W.QEData && W.QEData.currentDue ? (W.QEData.currentDue(t) || '') : (t.due || '') };
+    });
+
+    LINES.forEach(function (bay) {
+      var code = normLineCode(bay.no), red = [], amb = [], ic = null, fresh = false, note = 'ยังไม่มีข้อมูล %OEE ใน Initial Control', keys = {}, since = '';
+      var old = function (d) { d = String(d || '').slice(0, 10); if (/^\d{4}-\d\d-\d\d$/.test(d) && d < td && (!since || d < since)) since = d; };
+      if (bay.state === 'breakdown') { red.push('🔴 เครื่องจักร Breakdown'); keys[rKey('bd')] = 1; }
+      /* 1) Initial Control: %OEE under target (recent data only) and open problems */
+      for (var i = 0; i < icAll.length; i++) {
+        if (normLineCode((icAll[i].line && (icAll[i].line.name || icAll[i].line.id)) || '') === code) { ic = icAll[i]; break; }
+      }
+      if (ic) {
+        var tOee = ic.line.tOee != null && ic.line.tOee !== '' ? Number(ic.line.tOee) : null, lt = ic.latest;
+        if (lt && lt.oee != null) {
+          var gap = dayGap(lt.date);
+          fresh = gap <= OEE_STALE_DAYS;
+          note = 'ข้อมูล %OEE ล่าสุด ' + lt.date + (gap > 0 ? ' (' + gap + ' วันก่อน' + (fresh ? ')' : ' — เก่าเกิน ' + OEE_STALE_DAYS + ' วัน)') : ' (วันนี้)');
+          if (fresh && tOee != null && lt.oee < tOee) { amb.push('📉 %OEE ' + lt.oee + '% ต่ำกว่าเป้า ' + tOee + '%'); keys[rKey('oee')] = 1; }
+        }
+        if (ic.openIssues.length) amb.push('🧪 ปัญหา Initial Control ค้าง ' + ic.openIssues.length + ' รายการ');
+        ic.openIssues.forEach(function (x) { keys[rKey('ic' + (x.id || x.title || ''))] = 1; old(x.date); });
+      }
+      /* 2) Q-Patrol / Claim plan */
+      qpItems.forEach(function (q0) {
+        if (!q0.codes[code]) return;
+        var nm = String(q0.it.topic || q0.it.title || bay.no).slice(0, 32);
+        if (q0.delay) { red.push('🚨 Q-Patrol เลยกำหนด: ' + nm); (q0.it.evs || []).forEach(function (e) { if (e.st === 'plan' || e.st === 'postponed') old(e.pd); }); }
+        else if (q0.next) amb.push('⏳ Q-Patrol ' + q0.next + ': ' + nm);
+        if (q0.delay || q0.next) keys[rKey('qp' + (q0.it.id || nm))] = 1;
+      });
+      /* 3) Tracker paperwork: amber, so that red stays for quality and Q-Patrol */
+      trList.forEach(function (r) {
+        if (!r.codes[code] || !r.due) return;
+        var nm = String(r.t.issue || '').slice(0, 32);
+        if (r.due <= soon7) keys[rKey('tr' + (r.t.id || r.t.issue || ''))] = 1;
+        if (r.due < td) { amb.push('📋 งาน Tracker เลยกำหนด: ' + nm); old(r.due); }
+        else if (r.due <= soon7) amb.push('📋 งาน Tracker ใกล้ครบ ' + r.due + ': ' + nm);
+      });
+      map[bay.no] = { level: red.length ? 'red' : amb.length ? 'amber' : fresh ? 'green' : 'none', reasons: groupSame(red).concat(groupSame(amb)).slice(0, 6), redN: groupSame(red).length, ic: ic, fresh: fresh, note: note, keys: Object.keys(keys), since: since };
+    });
+    lineAndonMap = map;
+    renderAndonStrip();
+  }
+
+  function renderAndonStrip() {
+    var box = q('#viewVOffice .vo-andon-bar'); if (!box) return;
+    var cnt = { red: 0, amber: 0, green: 0, none: 0 }, alerts = [], MAX = 4;
+    LINES.forEach(function (bay) {
+      var st = liveStatus(bay.no); cnt[st.level]++;
+      if (st.level === 'red' || st.level === 'amber') alerts.push({ bay: bay, st: st, ack: ackOf(bay.no) });
+    });
+    alerts.sort(function (a, b) { return (a.ack ? 1 : 0) - (b.ack ? 1 : 0) || (b.st.level === 'red' ? 1 : 0) - (a.st.level === 'red' ? 1 : 0); });
+    var free = alerts.filter(function (x) { return !x.ack; }).length;
+    var h = '<span class="vo-andon-hd" title="🔴 ปัญหาคุณภาพ / Q-Patrol เลยกำหนด · 🟠 เฝ้าระวัง หรืองาน Tracker ค้าง · 🟢 มีข้อมูล %OEE ล่าสุดและไม่มีเรื่องค้าง · ⚪ ไม่มีข้อมูล %OEE ใน ' + OEE_STALE_DAYS + ' วัน">' +
+      ['red', 'amber', 'green', 'none'].filter(function (k) { return cnt[k]; }).map(function (k) { return LV[k].ico + ' ' + cnt[k] + ' ' + (k === 'red' ? 'เลยกำหนด' : k === 'none' ? 'ไม่มีข้อมูล' : LV[k].txt); }).join(' · ') + (alerts.length ? ' · ' + (free ? '🙋 ยังไม่มีคนรับ ' + free : '🙋 มีคนรับครบแล้ว') : '') + '</span>' +
+      (andonShowAll ? alerts : alerts.slice(0, MAX)).map(function (x) {
+        return '<button type="button" class="vo-andon-pill ' + x.st.level + (x.ack ? ' ack' : '') + '" data-vo-jump-line="' + esc(x.bay.no) + '" title="เดินไปดู · ' + esc(x.st.reasons.join(' | ')) + (x.ack ? ' · ' + esc(x.ack.by) + ' รับเรื่องแล้ว' : '') + '">' + LV[x.st.level].ico + ' ' + esc(x.bay.no) + (x.ack ? ' 🙋 ' + esc(x.ack.by) + (x.ack.news ? ' ⚠️' : '') : '') + '</button>';
+      }).join('') +
+      (alerts.length > MAX ? '<button type="button" class="vo-andon-pill more" data-vo-andon-all aria-expanded="' + andonShowAll + '">' + (andonShowAll ? 'ย่อ' : 'อีก ' + (alerts.length - MAX) + ' ไลน์') + '</button>' : '');
+    if (box._voH === h) return;
+    box._voH = h; box.innerHTML = h;
+  }
+
+  /* Smart 5-Minute Meeting Reminder with 1-Click Walk to Room & MS Teams Launch */
+  function checkMeetingReminders() {
+    if (!active) return;
+    var me = actors.filter(function (a) { return a.isMe; })[0];
+    var list = (me && me.mtgs) || []; /* only my own meetings */
+    var now = nowMin(), box = q('#viewVOffice .vo-knock-box'); if (!box) return;
+    list.forEach(function (m) {
+      if (!m || m.s < 0) return;
+      var diff = m.s - now;
+      if (diff < -2 || diff > 6) return;
+      var rk = todayYmd() + '|' + m.s + '|' + m.title;
+      if (remindedMtgs[rk]) return; remindedMtgs[rk] = 1;
+      playSfx('meet');
+      var rm = ROOMS.filter(function (r) { return r.id === m.roomId; })[0];
+      var isTeams = /team|online|zoom/i.test(m.roomRaw || '');
+      var el = D.createElement('div'); el.className = 'vo-knock vo-mtg-alert';
+      el.innerHTML =
+        '<span>🗓️ <b>' + (diff <= 0 ? 'กำลังเริ่มประชุม!' : ('อีก ' + diff + ' นาทีประชุม:')) + '</b> ' + esc(m.title.slice(0, 38)) + ' <small>(' + esc(m.roomRaw) + ')</small></span>' +
+        (rm ? '<button type="button" class="vo-kbtn" data-rem-room="' + esc(rm.id) + '">🚶 เข้าห้อง ' + esc(rm.short) + '</button>' : '') +
+        '<button type="button" class="vo-kbtn vo-kbtn-tm" data-rem-teams="1">' + (isTeams ? '📹 เข้า MS Teams' : '📹 Teams') + '</button>' +
+        '<button type="button" class="vo-zhud-x" aria-label="ปิด">✕</button>';
+      el.addEventListener('click', function (e) {
+        var rb = e.target.closest && e.target.closest('[data-rem-room]');
+        if (rb) {
+          var rid = rb.getAttribute('data-rem-room'), r0 = ROOMS.filter(function (x) { return x.id === rid; })[0];
+          if (r0) { walkMeTo(r0.cx, r0.cz + 1.4, { status: 'meeting', roomId: rid, lineNo: '' }); if (camMode === 'orbit') { camRig.ttx = r0.cx; camRig.ttz = r0.cz; camRig.tdist = 22; } openRoomProjector(r0); }
+          el.remove(); return;
+        }
+        if (e.target.closest && e.target.closest('[data-rem-teams]')) { W.open('https://teams.microsoft.com/', '_blank', 'noopener'); return; }
+        if (e.target.classList && e.target.classList.contains('vo-zhud-x')) el.remove();
+      });
+      box.appendChild(el);
+      setTimeout(function () { if (el.parentNode) el.remove(); }, 45000);
+    });
+  }
+
+  /* ---------- Single-Row Office Placement ---------- */
+  function deskSlotFor(idx, total, isLeader) {
+    var n = Math.max(1, Math.min(total, 6));
+    if (n <= 4) {
+      var xs = [-45.5, -33.8, -23.0, -12.2], x = xs[idx % 4], z = -22.5;
+      return { x: x, z: z, seatX: x, seatZ: z + 2.25, seatYaw: Math.PI, rotY: 0, isExec: isLeader || idx === 0 };
+    }
+    var step = 38 / Math.max(1, n - 1), x5 = -47.5 + idx * step;
+    return { x: x5, z: -22.5, seatX: x5, seatZ: -20.25, seatYaw: Math.PI, rotY: 0, isExec: isLeader || idx === 0 };
+  }
+  function roomSeat3D(roomId, slotIdx) {
+    var r = ROOMS.filter(function (x) { return x.id === roomId; })[0] || ROOMS[0];
+    var off = r.w > 12 ? [[-4.8, 1.5], [0, 1.8], [4.8, 1.5], [-2.5, -1.6], [2.5, -1.6]] : [[-2.0, 1.6], [2.0, 1.6], [0, -1.4], [-1.8, -1.4], [1.8, -1.4]];
+    var o = off[slotIdx % off.length]; return { x: r.cx + o[0], z: r.cz + o[1] };
+  }
+  function restSeat3D(slotIdx) { var pts = [[42.5, 14.2], [49.5, 14.2], [42.5, 21.8], [49.5, 21.8], [46, 28], [42, 29]]; var p = pts[slotIdx % pts.length]; return { x: p[0], z: p[1] }; }
+  function qcSeat3D(slotIdx) { var pts = [[19, 19], [27, 19], [23, 25], [18, 28], [28, 28]]; var p = pts[slotIdx % pts.length]; return { x: p[0], z: p[1] }; }
+  function lineSeat3D(lineNo, slotIdx) { var bay = LINES.filter(function (b) { return b.no === lineNo; })[0] || LINES[slotIdx % Math.max(1, LINES.length)]; return bay ? { x: bay.cx, z: bay.cz + 2.8 } : { x: -30, z: 16 }; }
+  function zoneAt3D(x, z) { for (var i = 0; i < ZONES.length; i++) { var zn = ZONES[i]; if (x >= zn.x1 && x <= zn.x2 && z >= zn.z1 && z <= zn.z2) return zn; } return ZONES[0]; }
+  function roomAt3D(x, z) { for (var i = 0; i < ROOMS.length; i++) { var r = ROOMS[i]; if (Math.abs(x - r.cx) <= r.w / 2 && Math.abs(z - r.cz) <= r.d / 2) return r; } return null; }
+  function lineAt3D(x, z) { for (var i = 0; i < LINES.length; i++) { var b = LINES[i]; if (Math.abs(x - b.cx) <= 4.3 && Math.abs(z - b.cz) <= 3.3) return b; } return null; }
+
+  /* ---------- Runtime & Three.js State ---------- */
+  var active = false, isFs = false, showSide = false, showCustom = false, rafId = 0, lastTs = 0, tickN = 0, prevViewId = '';
+  var actors = [], mtgData = { byPerson: {}, byRoom: {}, liveRooms: {}, allToday: [] }, taskCache = { _allOpen: [] };
+  var selectedId = '', selectedRoomId = '', selectedLineNo = '';
+  var keys = { up: 0, down: 0, left: 0, right: 0 };
+  var nearTarget = null, nearPeer = null, lastProxKey = '', lastZoneKey = '', zoneBannerTimer = 0;
+
+  var T = null, renderer = null, scene = null, camera = null, raycaster = null, floorPlane = null, maxAniso = 8;
+  var skyUniforms = null, hemiLight = null, sunLight = null, fillLight = null, indoorLights = [];
+  var wallTvCtx = null, wallTvTex = null, wallTvMesh = null;
+  var oeeBoardCtx = null, oeeBoardTex = null, oeeBoardMesh = null;
+  var deskMeshes = {}, roomMeshes = {}, lineMeshes = [], actorMeshes = {};
+  var qcNpcMeshes = [], windTrees = [], steamPuffs = [], sunMotes = null, clouds = [], holoGroup = null, rippleMesh = null, rippleStart = 0;
+  var waterfallTex = null, wfMistPuffs = [], xmasGroup = null, xmasOn = true, xmasBulbs = [], xmasStars = [], xmasSantas = [], snowPoints = null, futureCarSpin = null;
+  var nyGroup = null, nyLanterns = [], nySparks = [], sakuraGroup = null, sakuraPetals = null;
+  var stickyBoardCtx = null, stickyBoardTex = null, stickyBoardMesh = null;
+  var trophyMeshes = {}, trophyState = { zeroDelay: false, allGreen: false, lateCount: 0, openCount: 0, greenLines: 24, totalLines: 24 };
+  var fireworks = [], lastAutoFwAt = 0;
+  var interactables = [], colliders = [], aoShadowTex = null, secScreenTex = null;
+  var _v3Tmp = null, lastRenderAt = 0, gpsLine = null, gpsBeacon = null, joyVec = { x: 0, y: 0 }, activePtrs = {}, pinchStartDist = 0, pinchStartCam = 0;
+
+  /* Safe GPU Memory Disposer (skips shared cached textures so VRAM never leaks!) */
+  function isSharedTex(tx) {
+    if (!tx) return true;
+    if (tx === aoShadowTex || tx === secScreenTex || tx === toonGradTex || tx === waterfallTex || tx === dotTex) return true;
+    var ks = Object.keys(faceTexCache); for (var i = 0; i < ks.length; i++) { if (faceTexCache[ks[i]] === tx) return true; }
+    return false;
+  }
+  function disposeObj3D(obj) {
+    if (!obj || !obj.traverse) return;
+    obj.traverse(function (n) {
+      if (n.geometry && n.geometry.dispose) n.geometry.dispose();
+      if (n.material) {
+        var mats = Array.isArray(n.material) ? n.material : [n.material];
+        mats.forEach(function (m) {
+          if (m.map && !isSharedTex(m.map) && m.map.dispose) m.map.dispose();
+          if (m.emissiveMap && !isSharedTex(m.emissiveMap) && m.emissiveMap.dispose) m.emissiveMap.dispose();
+          if (m.dispose && !(m.userData && m.userData.keep)) m.dispose(); /* keep = one material shared by all characters */
+        });
+      }
+    });
+  }
+
+  /* ---------- Fewer draw calls: merge still pieces, instance moving repeats ---------- */
+  var HIDDEN_LAYER = 7, instSets = [];
+  /* Everything about a material except its colour (and, for plain standard materials, the values baked per vertex) */
+  function matSig(m) {
+    var bake = m.type === 'MeshStandardMaterial', skip = { uuid: 1, name: 1, id: 1, version: 1, userData: 1, color: 1, _listeners: 1, defines: 1, vertexColors: 1 };
+    if (bake) { skip.roughness = skip.metalness = skip.envMapIntensity = skip.emissive = skip.emissiveIntensity = 1; }
+    return m.type + Object.keys(m).sort().map(function (k) {
+      var v = m[k]; if (skip[k] || v == null || typeof v === 'function') return '';
+      if (typeof v !== 'object') return k + '=' + v;
+      return k + '=' + (v.isColor ? v.getHexString() : v.isTexture ? v.uuid : v.isVector2 ? v.x + ',' + v.y : v.isEuler ? v.x + ',' + v.y + ',' + v.z : JSON.stringify(v));
+    }).join('|');
+  }
+  function bakedShader(sh) {
+    sh.vertexShader = 'attribute vec3 aRM; attribute vec3 aEm; varying vec3 vRM; varying vec3 vEm;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = aRM; vEm = aEm;');
+    sh.fragmentShader = 'varying vec3 vRM; varying vec3 vEm;\n' + sh.fragmentShader
+      .replace('#include <envmap_common_pars_fragment>', '#include <envmap_common_pars_fragment>\n#define envMapIntensity vRM.z')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vEm;');
+  }
+  function canMerge(n) {
+    var m = n.material, g = n.geometry;
+    return n.isMesh && !n.isInstancedMesh && !n.isSkinnedMesh && n.visible && m && !Array.isArray(m) && (!m.vertexColors || (g && g.attributes.color)) && !n.userData.voMerged &&
+      /^Mesh(Standard|Basic|Toon|Physical)Material$/.test(m.type) && g && g.attributes.position && g.attributes.normal && !g.morphAttributes.position;
+  }
+  /* root: group to flatten; movers: nodes that move or are shown/hidden later (their own pieces are merged inside them);
+     live: materials whose colour changes later; keep: meshes that must stay clickable */
+  function mergeStill(root, movers, live, keep) {
+    var stop = new Set(movers.filter(Boolean)), liveS = new Set(live || []), keepS = new Set(keep || []), sets = {};
+    root.updateWorldMatrix(true, true);
+    (function walk(n, box) {
+      if (n !== root && stop.has(n)) box = n;
+      else if (canMerge(n) && !liveS.has(n.material)) {
+        var k = box.uuid + '|' + matSig(n.material) + '|' + n.castShadow + n.receiveShadow + n.renderOrder;
+        (sets[k] = sets[k] || { box: box, list: [] }).list.push(n);
+      }
+      n.children.forEach(function (c) { walk(c, box); });
+    })(root, root);
+    Object.keys(sets).forEach(function (k) {
+      var st = sets[k], list = st.list; if (list.length < 2) return;
+      var nv = 0, ni = 0;
+      list.forEach(function (n) { var g = n.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; });
+      var pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3), idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      var m0 = list[0].material, bake = m0.type === 'MeshStandardMaterial', rm = bake ? new Float32Array(nv * 3) : null, em = bake ? new Float32Array(nv * 3) : null;
+      var inv = new T.Matrix4().copy(st.box.matrixWorld).invert(), mx = new T.Matrix4(), nm = new T.Matrix3(), v = new T.Vector3(), o = 0, oi = 0;
+      list.forEach(function (n) {
+        var g = n.geometry, p = g.attributes.position, nr = g.attributes.normal, u = g.attributes.uv, m = n.material, c = m.color, vc = m.vertexColors ? g.attributes.color : null, i;
+        mx.multiplyMatrices(inv, n.matrixWorld); nm.getNormalMatrix(mx);
+        for (i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(mx).toArray(pos, (o + i) * 3);
+          v.fromBufferAttribute(nr, i).applyMatrix3(nm).normalize().toArray(nor, (o + i) * 3);
+          if (u) { uv[(o + i) * 2] = u.getX(i); uv[(o + i) * 2 + 1] = u.getY(i); }
+          if (vc) { col[(o + i) * 3] = vc.getX(i) * c.r; col[(o + i) * 3 + 1] = vc.getY(i) * c.g; col[(o + i) * 3 + 2] = vc.getZ(i) * c.b; } else c.toArray(col, (o + i) * 3);
+          if (bake) {
+            rm[(o + i) * 3] = m.roughness; rm[(o + i) * 3 + 1] = m.metalness; rm[(o + i) * 3 + 2] = m.envMapIntensity;
+            em[(o + i) * 3] = m.emissive.r * m.emissiveIntensity; em[(o + i) * 3 + 1] = m.emissive.g * m.emissiveIntensity; em[(o + i) * 3 + 2] = m.emissive.b * m.emissiveIntensity;
+          }
+        }
+        var cnt = g.index ? g.index.count : p.count, flip = mx.determinant() < 0;
+        for (i = 0; i < cnt; i++) { var j = flip ? (i - i % 3 + (2 - i % 3)) : i; idx[oi + i] = o + (g.index ? g.index.getX(j) : j); }
+        o += p.count; oi += cnt;
+      });
+      var geo = new T.BufferGeometry();
+      geo.setAttribute('position', new T.BufferAttribute(pos, 3)); geo.setAttribute('normal', new T.BufferAttribute(nor, 3)); geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); geo.setAttribute('color', new T.BufferAttribute(col, 3));
+      if (bake) { geo.setAttribute('aRM', new T.BufferAttribute(rm, 3)); geo.setAttribute('aEm', new T.BufferAttribute(em, 3)); }
+      geo.setIndex(new T.BufferAttribute(idx, 1));
+      var mat = m0.clone(); mat.userData = {}; mat.color.set(0xffffff); mat.vertexColors = true;
+      if (bake) { mat.emissive.set(0x000000); mat.onBeforeCompile = bakedShader; }
+      var mm = new T.Mesh(geo, mat); mm.castShadow = list[0].castShadow; mm.receiveShadow = list[0].receiveShadow; mm.renderOrder = list[0].renderOrder; mm.userData = { voMerged: 1 };
+      /* One big see-through mesh cannot be sorted against labels, so draw it first and let it leave the depth buffer alone */
+      if (mat.transparent) { mm.renderOrder += (mat.map ? -2 : -1); mat.depthWrite = false; }
+      list.forEach(function (n) {
+        if (n.children.length || keepS.has(n)) n.layers.set(HIDDEN_LAYER); /* not drawn, still clickable */
+        else if (n.parent) { n.parent.remove(n); n.userData._voDetached = 1; }
+      });
+      st.box.add(mm);
+    });
+    /* Safely dispose orphaned geometries & unshared materials of detached meshes (ref-counted against remaining scene!) */
+    var liveG = new Set(), liveM = new Set();
+    root.traverse(function (o) {
+      if (o.geometry) liveG.add(o.geometry);
+      if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) { liveM.add(m); });
+    });
+    Object.keys(sets).forEach(function (k) {
+      sets[k].list.forEach(function (n) {
+        if (!n.userData || !n.userData._voDetached) return;
+        if (n.geometry && !liveG.has(n.geometry) && n.geometry.dispose) n.geometry.dispose();
+        if (n.material && !liveM.has(n.material) && n.material.dispose && !n.material.userData.keep) {
+          if (n.material.map && !isSharedTex(n.material.map) && n.material.map.dispose) n.material.map.dispose();
+          n.material.dispose();
+        }
+      });
+    });
+  }
+  /* Moving repeats: one instanced mesh per shape. The original nodes keep their transform code and are no longer drawn. */
+  function instanceNodes(nodes, box, opt) {
+    var sets = {}; opt = opt || {};
+    box.updateWorldMatrix(true, true);
+    var inv = new T.Matrix4().copy(box.matrixWorld).invert();
+    nodes.forEach(function (n) {
+      var d = n.isMesh ? n : (n.children.length === 1 && n.children[0].isMesh ? n.children[0] : null); if (!d || !n.parent) return;
+      var k = (n.isMesh ? d.geometry.type + JSON.stringify(d.geometry.parameters || d.geometry.uuid) : 'group') + '|' + matSig(d.material) + d.castShadow;
+      (sets[k] = sets[k] || []).push({ n: n, d: d, p: new T.Matrix4().multiplyMatrices(inv, n.parent.matrixWorld) });
+    });
+    Object.keys(sets).forEach(function (k) {
+      var a = sets[k]; if (a.length < 3) return;
+      var d0 = a[0].d, tint = a[0].n.isMesh, mat = tint ? d0.material.clone() : d0.material;
+      if (tint) mat.color.set(0xffffff);
+      if (opt.glow) { mat.emissive.set(0x000000); mat.onBeforeCompile = function (sh) { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vColor.rgb * 0.42;'); }; }
+      var im = new T.InstancedMesh(d0.geometry, mat, a.length);
+      im.castShadow = d0.castShadow; im.receiveShadow = d0.receiveShadow; im.frustumCulled = false;
+      if (tint) a.forEach(function (x, i) { x.hex = x.d.material.color.getHex(); im.setColorAt(i, x.d.material.color); });
+      a.forEach(function (x) { x.n.parent.remove(x.n); });
+      box.add(im); instSets.push({ im: im, a: a, box: box, tint: tint, still: !!opt.still, done: false });
+    });
+  }
+  var _im = null;
+  function syncInstances() {
+    if (!_im) _im = new T.Matrix4();
+    instSets.forEach(function (s) {
+      if (!s.box.visible) return;
+      if (!s.still || !s.done) {
+        s.a.forEach(function (x, i) { x.n.updateMatrix(); s.im.setMatrixAt(i, _im.multiplyMatrices(x.p, x.n.matrix)); });
+        s.im.instanceMatrix.needsUpdate = true; s.done = true;
+      }
+      if (s.tint) s.a.forEach(function (x, i) { var h = x.d.material.color.getHex(); if (h !== x.hex) { x.hex = h; s.im.setColorAt(i, x.d.material.color); s.im.instanceColor.needsUpdate = true; } });
+    });
+  }
+  function optimizeCampus() {
+    var movers = [xmasGroup, nyGroup, sakuraGroup, futureCarSpin, rippleMesh, gpsBeacon], live = [], pick = function (a, k) { return a.map(function (x) { return x[k]; }); };
+    if (holoGroup) movers.push(holoGroup.getObjectByName('r1'), holoGroup.getObjectByName('r2'), holoGroup.getObjectByName('core'));
+    movers = movers.concat(xmasStars, pick(windTrees, 'crown'), pick(steamPuffs, 'mesh'), pick(wfMistPuffs, 'mesh'), pick(clouds, 'g'), pick(xmasBulbs, 'mesh'), pick(xmasSantas, 'armR'), pick(nySparks, 'mesh'), pick(nyLanterns, 'g'));
+    qcNpcMeshes.forEach(function (n) { movers.push(n.av.armL, n.av.armR, n.av.head); });
+    lineMeshes.forEach(function (lm) { movers.push(lm.arm, lm.beam, lm.strip, lm.lamp); movers = movers.concat(lm.parts); });
+    Object.keys(roomMeshes).forEach(function (k) { live.push(roomMeshes[k].beaconMat); });
+    [trophyMeshes.delayCup, trophyMeshes.oeeCup].forEach(function (c) { if (c) { live.push(c.mat); movers.push(c.halo); } });
+    mergeStill(scene, movers, live, interactables);
+    instanceNodes([].concat.apply([], pick(lineMeshes, 'parts')), scene);
+    instanceNodes(pick(lineMeshes, 'arm'), scene);
+    instanceNodes(pick(lineMeshes, 'strip'), scene, { still: true, glow: true });
+    instanceNodes(pick(lineMeshes, 'lamp'), scene, { still: true });
+    if (xmasGroup) instanceNodes(pick(xmasBulbs, 'mesh'), xmasGroup);
+    raycaster.layers.enable(HIDDEN_LAYER);
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+  }
+
+  /* Smart AABB Collision Registry & Smooth Axis-Sliding Resolver */
+  function addCollider(x1, x2, z1, z2, h) { /* h: solid and tall enough to hide an avatar */
+    if (h) OCC.push({ x1: Math.min(x1, x2), x2: Math.max(x1, x2), z1: Math.min(z1, z2), z2: Math.max(z1, z2), h: h });
+    colliders.push({ x1: Math.min(x1, x2), x2: Math.max(x1, x2), z1: Math.min(z1, z2), z2: Math.max(z1, z2) }); }
+  function hitsCollider(x, z, r) {
+    var rad = r || 0.62;
+    for (var i = 0; i < colliders.length; i++) {
+      var c = colliders[i];
+      if (x + rad > c.x1 && x - rad < c.x2 && z + rad > c.z1 && z - rad < c.z2) return true;
+    }
+    return false;
+  }
+  function resolveMove3D(ox, oz, nx, nz) {
+    var cx = Math.max(W_MIN_X, Math.min(W_MAX_X, nx));
+    var cz = Math.max(W_MIN_Z, Math.min(W_MAX_Z, nz));
+    if (!hitsCollider(cx, cz, 0.58) || hitsCollider(ox, oz, 0.58)) return { x: cx, z: cz }; /* already inside (a seat at a desk): let the avatar step out */
+    if (!hitsCollider(cx, oz, 0.58)) return { x: cx, z: oz };
+    if (!hitsCollider(ox, cz, 0.58)) return { x: ox, z: cz };
+    return { x: ox, z: oz };
+  }
+  /* Compute Portal-Aware Path through Wide Doorways & Central Promenade (no cutting through glass walls!) */
+  var ZONE_PORTALS = {
+    office:  { x: -30, z: -2.0 },
+    meeting: { x: 28,  z: -2.0 },
+    gemba:   { x: -23, z: 4.1 },
+    qc:      { x: 23,  z: 4.1 },
+    rest:    { x: 46,  z: 4.1 }
+  };
+  /* Shortest walk around machines, desks and walls on a 1 m grid; null when there is no way */
+  var walkGrid = null;
+  function gridPath(x0, z0, x1, z1) {
+    var nX = Math.floor(W_MAX_X - W_MIN_X) + 1, nZ = Math.floor(W_MAX_Z - W_MIN_Z) + 1, i, k;
+    if (!walkGrid || walkGrid.n !== colliders.length) {
+      walkGrid = { n: colliders.length, b: new Uint8Array(nX * nZ) };
+      for (i = 0; i < nX * nZ; i++) walkGrid.b[i] = hitsCollider(W_MIN_X + i % nX, W_MIN_Z + Math.floor(i / nX), 0.72) ? 1 : 0;
+    }
+    var b = walkGrid.b;
+    function free(x, z) {
+      var best = -1, bd = 1e9;
+      for (var c = 0; c < nX * nZ; c++) { if (b[c]) continue; var dx = W_MIN_X + c % nX - x, dz = W_MIN_Z + Math.floor(c / nX) - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = c; } }
+      return best;
+    }
+    function clear(ax, az, bx, bz) {
+      var n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.35);
+      for (var s = 1; s <= n; s++) if (hitsCollider(ax + (bx - ax) * s / n, az + (bz - az) * s / n, 0.62)) return false;
+      return true;
+    }
+    if (clear(x0, z0, x1, z1)) return [{ x: x1, z: z1 }];
+    var S = free(x0, z0), E = free(x1, z1); if (S < 0 || E < 0) return null;
+    var cost = new Int32Array(nX * nZ).fill(1e9), prev = new Int32Array(nX * nZ).fill(-1), bk = [[E]], cur = 0; cost[E] = 0;
+    for (; cur < bk.length && cost[S] > cur; cur++) {
+      var lst = bk[cur]; if (!lst) continue;
+      for (k = 0; k < lst.length; k++) {
+        var c0 = lst[k]; if (cost[c0] !== cur) continue;
+        var cx = c0 % nX, cz = (c0 - cx) / nX;
+        for (var dz = -1; dz <= 1; dz++) for (var dx = -1; dx <= 1; dx++) {
+          var px = cx + dx, pz = cz + dz, p = pz * nX + px;
+          if ((!dx && !dz) || px < 0 || pz < 0 || px >= nX || pz >= nZ || b[p] || (dx && dz && (b[cz * nX + px] || b[pz * nX + cx]))) continue;
+          var nc = cur + (dx && dz ? 14 : 10);
+          if (nc < cost[p]) { cost[p] = nc; prev[p] = c0; (bk[nc] = bk[nc] || []).push(p); }
+        }
+      }
+    }
+    if (cost[S] >= 1e9) return null;
+    var raw = [], at = S;
+    while (at >= 0) { raw.push({ x: W_MIN_X + at % nX, z: W_MIN_Z + Math.floor(at / nX) }); at = prev[at]; }
+    if (!hitsCollider(x1, z1, 0.58)) raw.push({ x: x1, z: z1 });
+    var out = [], ax = x0, az = z0; i = 0;
+    while (i < raw.length) { var j = raw.length - 1; while (j > i && !clear(ax, az, raw[j].x, raw[j].z)) j--; out.push(raw[j]); ax = raw[j].x; az = raw[j].z; i = j + 1; }
+    return out;
+  }
+  function buildDoorwayPath(x0, z0, x1, z1) { return gridPath(x0, z0, x1, z1) || portalPath(x0, z0, x1, z1); }
+  function portalPath(x0, z0, x1, z1) {
+    var za = zoneAt3D(x0, z0).id, zb = zoneAt3D(x1, z1).id;
+    if (za === zb) return [{ x: x1, z: z1 }];
+    var pts = [];
+    var pa = ZONE_PORTALS[za], pb = ZONE_PORTALS[zb];
+    if ((za === 'office' && zb === 'meeting') || (za === 'meeting' && zb === 'office')) {
+      pts.push({ x: -2.0, z: -18.0 }, { x: x1, z: z1 }); return pts;
+    }
+    if ((za === 'gemba' && zb === 'qc') || (za === 'qc' && zb === 'gemba')) {
+      pts.push({ x: 10.5, z: 19.5 }, { x: x1, z: z1 }); return pts;
+    }
+    if ((za === 'qc' && zb === 'rest') || (za === 'rest' && zb === 'qc')) {
+      pts.push({ x: 35.5, z: 19.5 }, { x: x1, z: z1 }); return pts;
+    }
+    if (pa) pts.push({ x: pa.x, z: pa.z > 0 ? 1.2 : 0.8 });
+    if (pb) pts.push({ x: pb.x, z: pb.z > 0 ? 1.2 : 0.8 });
+    pts.push({ x: x1, z: z1 });
+    return pts;
+  }
+  function applyPerfMode() {
+    if (!renderer) return;
+    var eco = (perfMode === 'eco');
+    renderer.setPixelRatio(eco ? 1 : Math.min(2.0, W.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = !eco;
+    if (sunLight) sunLight.castShadow = !eco;
+    var pb = q('#viewVOffice [data-vo="toggle-perf"]');
+    if (pb) { pb.textContent = eco ? '⚡ ประหยัด' : '💎 ภาพคม'; pb.classList.toggle('eco', eco); }
+    syncRendererSize();
+  }
+
+  var camRig = { tx: -6, ty: 0, tz: 0, yaw: 0.32, pitch: 0.54, dist: 72, tyaw: 0.32, tpitch: 0.54, tdist: 72, ttx: -6, tty: 0, ttz: 0, fpYaw: 0, fpPitch: -0.04 };
+  var drag = { down: false, right: false, moved: false, sx: 0, sy: 0, syaw: 0, spitch: 0, stx: 0, stz: 0 };
+  var ro = null;
+
+  function isDark() { return D.body.classList.contains('neo') && !D.body.classList.contains('holo'); }
+  function currentLighting() {
+    if (lightPref === 'day') return 'day';
+    if (lightPref === 'eve') return 'eve';
+    var hr = new Date().getHours();
+    return (hr >= 17 && hr < 19) ? 'golden' : ((hr >= 19 || hr < 6) ? 'eve' : 'day');
+  }
+
+  /* ---------- Anime-Realism Procedural PBR Textures & Shaders ---------- */
+  function rr2d(c, x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath(); c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+  function mkTex(cv, rx, ry, isColor) {
+    var tex = new T.CanvasTexture(cv);
+    if (isColor !== false) tex.encoding = T.sRGBEncoding;
+    tex.anisotropy = maxAniso;
+    tex.generateMipmaps = true;
+    tex.minFilter = T.LinearMipmapLinearFilter;
+    tex.magFilter = T.LinearFilter;
+    if (rx || ry) { tex.wrapS = tex.wrapT = T.RepeatWrapping; tex.repeat.set(rx || 1, ry || 1); }
+    return tex;
+  }
+  function makeNoiseBumpTex(strength) {
+    var cv = D.createElement('canvas'); cv.width = 256; cv.height = 256;
+    var c = cv.getContext('2d'), img = c.createImageData(256, 256), d = img.data, st = strength || 44;
+    for (var i = 0; i < d.length; i += 4) {
+      var v = 128 + ((Math.sin(i * 0.017) * 43758.5453) % 1) * st - st / 2;
+      d[i] = d[i + 1] = d[i + 2] = Math.max(0, Math.min(255, v)); d[i + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+    return mkTex(cv, 6, 6, false);
+  }
+  function makeContactShadowTex() {
+    var cv = D.createElement('canvas'); cv.width = 128; cv.height = 128;
+    var c = cv.getContext('2d');
+    var gr = c.createRadialGradient(64, 64, 12, 64, 64, 62);
+    gr.addColorStop(0, 'rgba(15,23,42,0.42)'); gr.addColorStop(0.55, 'rgba(15,23,42,0.18)'); gr.addColorStop(1, 'rgba(15,23,42,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+    return mkTex(cv, 0, 0, true);
+  }
+  function addContactAO(parent, x, y, z, w, d, opacity) {
+    if (!aoShadowTex) aoShadowTex = makeContactShadowTex();
+    var m = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ map: aoShadowTex, transparent: true, opacity: opacity || 0.78, depthWrite: false, toneMapped: false }));
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); parent.add(m);
+  }
+  var toonGradTex = null;
+  function getToonGradTex() {
+    if (toonGradTex) return toonGradTex;
+    var cv = D.createElement('canvas'); cv.width = 4; cv.height = 1;
+    var c = cv.getContext('2d');
+    ['#687898', '#aebad0', '#e5ecf6', '#ffffff'].forEach(function (hex, i) { c.fillStyle = hex; c.fillRect(i, 0, 1, 1); });
+    var tex = new T.CanvasTexture(cv);
+    tex.minFilter = T.NearestFilter; tex.magFilter = T.NearestFilter; tex.generateMipmaps = false;
+    toonGradTex = tex; return tex;
+  }
+  function makeGlowDiscTex(innerHex, outerRgba) {
+    var cv = D.createElement('canvas'); cv.width = 128; cv.height = 128;
+    var c = cv.getContext('2d');
+    var gr = c.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gr.addColorStop(0, innerHex); gr.addColorStop(0.45, outerRgba); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(0, 0, 128, 128);
+    return mkTex(cv, 0, 0, true);
+  }
+  function makeSignSprite(text, bg, fg, border, wPx, hPx, scaleW) {
+    var Hh = hPx || 104, fPx = Math.round(Hh * 0.40);
+    var FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    var mCv = D.createElement('canvas'), mCtx = mCv.getContext('2d');
+    mCtx.font = '800 ' + fPx + 'px ' + FONT;
+    var measured = Math.ceil(mCtx.measureText(text).width);
+    var baseW = wPx || 360;
+    var Ww = Math.max(baseW, measured + 96);
+    var dpr = Ww > 960 ? 1.5 : 2;
+    var cv = D.createElement('canvas'); cv.width = Math.round(Ww * dpr); cv.height = Math.round(Hh * dpr);
+    var c = cv.getContext('2d');
+    c.scale(dpr, dpr);
+    c.shadowColor = 'rgba(15,23,42,0.32)'; c.shadowBlur = 14; c.shadowOffsetY = 4;
+    c.fillStyle = bg || 'rgba(15,23,42,0.94)'; rr2d(c, 10, 8, Ww - 20, Hh - 18, (Hh - 18) / 2); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = border || '#6366f1'; c.lineWidth = 4.5; c.stroke();
+    c.font = '800 ' + fPx + 'px ' + FONT;
+    c.fillStyle = fg || '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, Ww / 2, Hh / 2 + 1);
+    var tex = mkTex(cv, 0, 0, true);
+    var sp = new T.Sprite(new T.SpriteMaterial({ map: tex, transparent: true, depthTest: true, depthWrite: false, toneMapped: false }));
+    var sw = (scaleW || 8) * Math.min(1.42, Ww / Math.max(1, baseW));
+    sp.scale.set(sw, sw * (Hh / Ww), 1); return sp;
+  }
+  /* ---------- v277: soft shapes, plain warm floors, daylight that moves with the clock ---------- */
+  /* Box with round corners (seen from above) and a soft top edge, about 90 triangles; merges and instances like a normal box */
+  function slabGeo(w, h, d, r, b) {
+    r = Math.min(r, w / 2 - 0.001, d / 2 - 0.001); b = Math.min(b == null ? 0.08 : b, h * 0.45, r * 0.9);
+    var ring = [], pos = [], nor = [], uv = [], idx = [], hy = h / 2, seg = 3, n, i;
+    [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(function (c, q0) {
+      for (var k = 0; k <= seg; k++) { var a = (q0 + k / seg) * Math.PI / 2; ring.push([c[0] * (w / 2 - r), c[1] * (d / 2 - r), Math.cos(a), Math.sin(a)]); }
+    });
+    n = ring.length;
+    [[hy, r - b, 1], [hy - b, r, 0], [-hy, r, 0], [-hy, r, -1]].forEach(function (lv) {
+      ring.forEach(function (p) {
+        var x = p[0] + p[2] * lv[1], z = p[1] + p[3] * lv[1];
+        pos.push(x, lv[0], z); nor.push(lv[2] ? 0 : p[2], lv[2], lv[2] ? 0 : p[3]); uv.push(x / w + 0.5, 0.5 - z / d);
+      });
+    });
+    for (i = 1; i < n - 1; i++) idx.push(0, i + 1, i, 3 * n, 3 * n + i, 3 * n + i + 1);
+    for (var lv = 0; lv < 2; lv++) for (i = 0; i < n; i++) { var j = (i + 1) % n, u = lv * n; idx.push(u + j, u + n + j, u + n + i, u + j, u + n + i, u + i); }
+    var g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    g.type = 'VoSlab'; g.parameters = { w: w, h: h, d: d, r: r, b: b }; return g;
+  }
+  /* o.rr: corner radius (0 = sharp); o.vr: radius of an upright board; left out = tables, benches and machines get soft corners by themselves */
+  function softBox(w, h, d, o) {
+    var rr = o.rr, vr = o.vr; delete o.rr; delete o.vr;
+    if (vr) return slabGeo(w, d, h, vr, 0.04).rotateX(Math.PI / 2);
+    if (rr == null) rr = (w >= 0.9 && d >= 0.9 && h <= 2.5) ? Math.min(0.34, Math.min(w, d) * 0.16) : 0;
+    return rr ? slabGeo(w, h, d, rr, 0.09) : new T.BoxGeometry(w, h, d);
+  }
+  /* Plain floor: soft patches and very faint wide joints, so the status colours are the strongest thing on it */
+  function makeSoftFloorTex(base, joint, rx, ry) {
+    var cv = D.createElement('canvas'); cv.width = cv.height = 512;
+    var c = cv.getContext('2d'); c.fillStyle = base; c.fillRect(0, 0, 512, 512);
+    for (var i = 0; i < 22; i++) {
+      var x = hashStr('sx' + i * 7) % 512, y = hashStr('sy' + i * 13) % 512, r = 70 + hashStr('sr' + i) % 90, col = i % 2 ? '255,250,240' : '120,96,70';
+      [-512, 0, 512].forEach(function (ox) { [-512, 0, 512].forEach(function (oy) { /* repeats without a seam */
+        if (x + ox + r < 0 || x + ox - r > 512 || y + oy + r < 0 || y + oy - r > 512) return;
+        var gr = c.createRadialGradient(x + ox, y + oy, 2, x + ox, y + oy, r);
+        gr.addColorStop(0, 'rgba(' + col + ',' + (i % 2 ? 0.16 : 0.05) + ')'); gr.addColorStop(1, 'rgba(' + col + ',0)');
+        c.fillStyle = gr; c.fillRect(0, 0, 512, 512);
+      }); });
+    }
+    c.strokeStyle = joint; c.lineWidth = 2;
+    [0, 256, 512].forEach(function (p) { c.beginPath(); c.moveTo(p, 0); c.lineTo(p, 512); c.moveTo(0, p); c.lineTo(512, p); c.stroke(); });
+    return mkTex(cv, rx || 1, ry || 1, true);
+  }
+  var dotTex = null;
+  function getDotTex() { /* round snow flakes and light specks instead of squares */
+    if (dotTex) return dotTex;
+    var cv = D.createElement('canvas'); cv.width = cv.height = 32; var c = cv.getContext('2d'), g = c.createRadialGradient(16, 16, 2, 16, 16, 15);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(255,255,255,0.85)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 32, 32); dotTex = mkTex(cv, 0, 0, true); return dotTex;
+  }
+
+  /* Light through the day: colours (sky top, middle, horizon, sun glow, fog, sunlight, light from above, light from the ground) + strengths (above, sun, fill, lamps) */
+  var LIGHT = {
+    night: ['#020617', '#1e1b4b', '#312e81', '#818cf8', '#1e1b4b', '#93c5fd', '#9db4f0', '#4a4038', 0.30, 0.34, 0.14, 1.65],
+    dawn:  ['#1e3a8a', '#7c83d6', '#fbcfb0', '#fde68a', '#e9d5d8', '#ffc99a', '#d9d6f5', '#86705c', 0.40, 0.66, 0.20, 0.85],
+    day:   ['#1d4ed8', '#38bdf8', '#e0f2fe', '#fef08a', '#cfe8f7', '#ffe9c9', '#dbe9fb', '#a58f76', 0.50, 1.00, 0.20, 0.12],
+    gold:  ['#1e3a8a', '#b179ee', '#fdae6b', '#fde047', '#fbdcb8', '#ffb273', '#e8d5e6', '#9a7f63', 0.42, 0.94, 0.20, 0.75],
+    dusk:  ['#0f172a', '#4c3a8f', '#c9708a', '#fda4af', '#8b6f9b', '#cfa0d0', '#b9a9e0', '#6a5648', 0.35, 0.55, 0.17, 1.25]
+  };
+  var LIGHT_DAY = [[0, 'night'], [330, 'night'], [375, 'dawn'], [450, 'day'], [960, 'day'], [1035, 'gold'], [1080, 'gold'], [1110, 'dusk'], [1155, 'night'], [1440, 'night']];
+  var lightCur = null, lightGoal = null, lightCache = {};
+  function lightNums(id) { /* 8 colours x 3 + 4 strengths = 28 numbers, easy to blend */
+    if (lightCache[id]) return lightCache[id];
+    var o = [], c = new T.Color(); LIGHT[id].forEach(function (v) { if (typeof v === 'string') { c.set(v); o.push(c.r, c.g, c.b); } else o.push(v); });
+    return (lightCache[id] = o);
+  }
+  function lightAt(min) {
+    for (var i = 1; i < LIGHT_DAY.length; i++) if (min <= LIGHT_DAY[i][0]) {
+      var a = LIGHT_DAY[i - 1], b = LIGHT_DAY[i], k = (min - a[0]) / (b[0] - a[0]), x = lightNums(a[1]), y = lightNums(b[1]); k = k * k * (3 - 2 * k);
+      return x.map(function (v, n) { return v + (y[n] - v) * k; });
+    }
+    return lightNums('night').slice();
+  }
+  function paintLight(v) {
+    if (skyUniforms) { skyUniforms.topCol.value.fromArray(v, 0); skyUniforms.midCol.value.fromArray(v, 3); skyUniforms.horCol.value.fromArray(v, 6); skyUniforms.sunCol.value.fromArray(v, 9); }
+    scene.fog.color.fromArray(v, 12); sunLight.color.fromArray(v, 15); hemiLight.color.fromArray(v, 18); hemiLight.groundColor.fromArray(v, 21);
+    hemiLight.intensity = v[24]; sunLight.intensity = v[25]; fillLight.intensity = v[26];
+    indoorLights.forEach(function (l) { l.intensity = v[27]; });
+  }
+  /* now = straight to it (first picture, or motion switched off); otherwise the light glides there in about two seconds */
+  function applyLightingMode(now) {
+    if (!scene || !T) return;
+    var d = new Date();
+    lightGoal = lightPref === 'day' ? lightNums('day') : lightPref === 'eve' ? lightNums('night') : lightAt(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60);
+    if (now || !lightCur || !motionOn()) { lightCur = lightGoal.slice(); paintLight(lightCur); lightGoal = null; }
+  }
+  function stepLight(dt) {
+    if (!lightGoal) return;
+    var k = 1 - Math.exp(-dt * 2.2), far = 0;
+    lightCur = lightCur.map(function (v, i) { var g = lightGoal[i], e = Math.abs(g - v); if (e > far) far = e; return v + (g - v) * k; });
+    if (far < 0.002) { lightCur = lightGoal.slice(); lightGoal = null; }
+    paintLight(lightCur);
+  }
+
+  /* ---------- v277: small signs of life ----------
+     Blink, breathe, turn the head to somebody near, now and then a stretch. Body language only:
+     it is random and says nothing about what a person is really doing. All of it stops when motion is switched off. */
+  function turnTo(from, to) { return Math.atan2(Math.sin(to - from), Math.cos(to - from)); }
+  function setLids(e, shut) { var m = e.skull.material, t = shut ? e.lids : e.face; if (m.map !== t) { m.map = t; m.emissiveMap = t; } }
+  function newLife(now) { return { s: Math.random() * 6.28, blink: now + Math.random() * 4000, open: 0, y: 0, p: 0, gy: 0, gp: 0, until: 0, scan: 0, who: null, stretch: now + 12000 + Math.random() * 40000 }; }
+  /* e: avatar parts; o: { x, z, yaw, busy (walking), others: [{x, z}], anim } */
+  function stepHead(e, o, now, dt) {
+    var L = e.life || (e.life = newLife(now)), h = e.head;
+    if (!o.anim) { if (L.y || L.p || L.open) { L.y = L.p = L.open = 0; L.who = null; } setLids(e, false); h.rotation.set(0, 0, 0); h.position.y = 2.08; return L; }
+    if (L.open && now >= L.open) { L.open = 0; setLids(e, false); }
+    if (!L.open && now >= L.blink) { L.open = now + 130; L.blink = now + (Math.random() < 0.15 ? 330 : 2200 + Math.random() * 3800); setLids(e, true); }
+    if (now >= L.scan) { /* four times a second: who is near and in front? */
+      L.scan = now + 250; var best = null, bd = 7.5;
+      if (!o.busy) o.others.forEach(function (p) { var d = Math.hypot(p.x - o.x, p.z - o.z); if (d > 0.3 && d < bd && Math.abs(turnTo(o.yaw, Math.atan2(p.x - o.x, p.z - o.z))) < 1.75) { bd = d; best = p; } });
+      if (best && best.id !== L.seen && bd < 6) { L.who = best; L.until = now + 2200 + Math.random() * 2600; } /* somebody new: look at once */
+      L.seen = best ? best.id : null;
+      if (L.who && (o.busy || !best)) { L.who = null; L.until = 0; }
+      if (now >= L.until) {
+        if (best && !L.who && Math.random() < 0.6) { L.who = best; L.until = now + 1800 + Math.random() * 2600; }
+        else { L.who = null; L.gy = Math.random() < 0.55 ? 0 : (Math.random() - 0.5) * 1.1; L.gp = (Math.random() - 0.4) * 0.16; L.until = now + 1600 + Math.random() * 4200; }
+      }
+    }
+    var ty = o.busy ? 0 : L.gy, tp = o.busy ? 0 : L.gp;
+    if (L.who) { ty = Math.max(-1.1, Math.min(1.1, turnTo(o.yaw, Math.atan2(L.who.x - o.x, L.who.z - o.z)))); tp = 0; }
+    var k = Math.min(1, dt * 6); L.y += (ty - L.y) * k; L.p += (tp - L.p) * k;
+    h.rotation.set(L.p, L.y, Math.sin(now / 1900 + L.s) * 0.02); h.position.y = 2.08 + Math.sin(now / 620 + L.s) * 0.012;
+    return L;
+  }
+  function stepRest(entry, a, now, dt, anim, sitting) {
+    var L = stepHead(entry, { x: a.x, z: a.z, yaw: entry.group.rotation.y, busy: a._moving, others: actors.filter(function (b) { return b !== a; }), anim: anim }, now, dt);
+    var b = entry.body, still = anim && !a._moving;
+    if (!still) { b.rotation.set(a._moving && anim ? 0.07 : 0, 0, 0); entry.armL.rotation.z = entry.armR.rotation.z = 0; L.stretch = Math.max(L.stretch, now + 6000); return; }
+    var br = Math.sin(now / 620 + L.s), sway = Math.sin(now / 2300 + L.s);
+    b.rotation.set(0, sway * 0.05, sitting ? 0 : sway * 0.018);
+    entry.armL.rotation.z = -0.07 - br * 0.018; entry.armR.rotation.z = 0.07 + br * 0.018;
+    if (!a.online || a.hand || (sitting && a.sitAct)) return; /* people who are not here do not stretch */
+    var t = (now - L.stretch) / 2600;
+    if (t >= 1) L.stretch = now + 25000 + Math.random() * 35000;
+    else if (t > 0) { var up = Math.sin(t * Math.PI); up = up * up; entry.armL.rotation.x += (-2.9 - entry.armL.rotation.x) * up; entry.armR.rotation.x += (-2.9 - entry.armR.rotation.x) * up; entry.head.rotation.x -= up * 0.22; }
+  }
+
+  function makeHerringboneWoodTex() {
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 512;
+    var c = cv.getContext('2d'); c.fillStyle = '#c9935b'; c.fillRect(0, 0, 512, 512);
+    var cols = ['#d6a873', '#cfa06a', '#c99a64', '#dbae7a'];
+    for (var row = 0; row < 16; row++) {
+      var y = row * 32, off = (row % 2) * 64;
+      for (var col = -1; col < 5; col++) {
+        var x = col * 128 + off;
+        c.fillStyle = cols[(row * 3 + col + 4) % 4]; c.fillRect(x + 1, y + 1, 126, 30);
+        c.fillStyle = 'rgba(92,51,23,0.06)'; c.fillRect(x + 1, y + 10, 126, 2.5); c.fillRect(x + 1, y + 21, 126, 1.8);
+        c.fillStyle = 'rgba(255,244,224,0.12)'; c.fillRect(x + 1, y + 4, 126, 2);
+        c.strokeStyle = 'rgba(78,44,18,0.13)'; c.lineWidth = 1.4; c.strokeRect(x + 0.5, y + 0.5, 127, 31);
+      }
+    }
+    return mkTex(cv, 6, 4, true);
+  }
+  function makeLushGrassTex() {
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 512;
+    var c = cv.getContext('2d');
+    var gr = c.createLinearGradient(0, 0, 512, 512);
+    gr.addColorStop(0, '#16a34a'); gr.addColorStop(0.5, '#22c55e'); gr.addColorStop(1, '#15803d');
+    c.fillStyle = gr; c.fillRect(0, 0, 512, 512);
+    /* Crisp anime grass blade tufts & tiny garden blossoms */
+    var bladeCols = ['#15803d', '#166534', '#4ade80', '#86efac', '#65a30d'];
+    for (var i = 0; i < 620; i++) {
+      var bx = (hashStr('gx' + i) % 512), by = (hashStr('gy' + i) % 512);
+      c.strokeStyle = bladeCols[i % bladeCols.length]; c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(bx, by); c.lineTo(bx + ((i % 3) - 1) * 4, by - 9 - (i % 7)); c.stroke();
+    }
+    for (var f = 0; f < 34; f++) {
+      var fx = (hashStr('fx' + f) % 480) + 16, fy = (hashStr('fy' + f) % 480) + 16;
+      c.fillStyle = f % 3 === 0 ? '#fef08a' : '#ffffff';
+      c.beginPath(); c.arc(fx, fy, 3.2, 0, Math.PI * 2); c.fill();
+    }
+    return mkTex(cv, 3, 5, true);
+  }
+  function makeUmbrellaStripeTex(c1, c2) {
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 256;
+    var c = cv.getContext('2d');
+    for (var i = 0; i < 16; i++) {
+      c.fillStyle = i % 2 === 0 ? c1 : c2;
+      c.fillRect(i * 32, 0, 32, 256);
+    }
+    c.fillStyle = c1; c.fillRect(0, 224, 512, 32);
+    return mkTex(cv, 1, 1, true);
+  }
+  function makeWoodSlatsTex() {
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 256;
+    var c = cv.getContext('2d'); c.fillStyle = '#29180d'; c.fillRect(0, 0, 512, 256);
+    for (var x = 0; x < 512; x += 16) {
+      var gr = c.createLinearGradient(x, 0, x + 12, 0);
+      gr.addColorStop(0, '#9a6234'); gr.addColorStop(0.5, '#c48a54'); gr.addColorStop(1, '#7c4b23');
+      c.fillStyle = gr; c.fillRect(x + 2, 0, 11, 256);
+    }
+    return mkTex(cv, 8, 1, true);
+  }
+  function makeSecondaryMonitorTex() {
+    if (secScreenTex) return secScreenTex;
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 300;
+    var c = cv.getContext('2d');
+    var gr = c.createLinearGradient(0, 0, 512, 300); gr.addColorStop(0, '#0f172a'); gr.addColorStop(1, '#1e293b');
+    c.fillStyle = gr; c.fillRect(0, 0, 512, 300);
+    c.fillStyle = '#0ea5e9'; c.fillRect(0, 0, 512, 36);
+    c.fillStyle = '#ffffff'; c.font = '800 16px "Segoe UI",sans-serif'; c.fillText('QE Analytics · ABS Quality Live', 14, 23);
+    c.fillStyle = 'rgba(255,255,255,0.08)'; rr2d(c, 16, 48, 232, 112, 10); c.fill(); rr2d(c, 264, 48, 232, 112, 10); c.fill(); rr2d(c, 16, 174, 480, 108, 10); c.fill();
+    [48, 72, 60, 86, 78, 92].forEach(function (v, i) { c.fillStyle = i % 2 ? '#38bdf8' : '#818cf8'; rr2d(c, 32 + i * 32, 148 - v * 0.85, 20, v * 0.85, 4); c.fill(); });
+    c.strokeStyle = '#34d399'; c.lineWidth = 4; c.beginPath(); c.moveTo(282, 134); c.lineTo(324, 110); c.lineTo(368, 118); c.lineTo(416, 84); c.lineTo(476, 74); c.stroke();
+    c.fillStyle = '#22c55e'; c.fillRect(32, 198, 180, 13); c.fillStyle = '#f59e0b'; c.fillRect(32, 222, 130, 13); c.fillStyle = '#38bdf8'; c.fillRect(32, 246, 220, 13);
+    c.fillStyle = '#f8fafc'; c.font = '700 14px "Segoe UI",sans-serif';
+    c.fillText('OEE 92.4%', 290, 210); c.fillText('Q-Patrol On-plan', 290, 234); c.fillText('PCR Status OK', 290, 258);
+    secScreenTex = mkTex(cv, 0, 0, true); return secScreenTex;
+  }
+
+  /* High-res face, one picture per mood: '' gentle, glad (free), focus, firm (busy with a problem), nap (break) */
+  var faceTexCache = {};
+  function skinTone(hex) { return mixHex(hex || '#fde6d2', '#e79a68', 0.3); } /* the tone mapping of the scene pales light colours */
+  function makeAnimeFaceTex(skinHex, eyeColHex, isFem, shut, mood) {
+    mood = mood || ''; if (mood === 'nap') shut = true;
+    skinHex = skinTone(skinHex); if (eyeColHex === '#ef4444') eyeColHex = '#a0522d'; else if (eyeColHex === '#e5e7eb') eyeColHex = '#5b7083'; /* a red or white shirt does not give red or white eyes */
+    var key = skinHex + '|' + eyeColHex + '|' + (isFem ? 'f' : 'm') + (shut ? '|shut' : '') + '|' + mood;
+    if (faceTexCache[key]) return faceTexCache[key];
+    var cv = D.createElement('canvas'); cv.width = 512; cv.height = 256;
+    var c = cv.getContext('2d');
+    c.fillStyle = skinHex || '#fde6d2'; c.fillRect(0, 0, 512, 256);
+    /* Front of SphereGeometry UV is centered at u = 0.5 (x = 256) with skull.rotation.y = -PI/2 -> exact +Z front! */
+    var cx = 256, cy = 138, lash = isFem ? 6.2 : 5.2;
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    /* Soft rosy cheeks */
+    [-64, 64].forEach(function (ox) {
+      var bg = c.createRadialGradient(cx + ox, cy + 20, 3, cx + ox, cy + 20, 28);
+      bg.addColorStop(0, mood === 'nap' ? 'rgba(251,113,133,0.62)' : 'rgba(251,113,133,0.48)'); bg.addColorStop(1, 'rgba(251,113,133,0)');
+      c.fillStyle = bg; c.beginPath(); c.arc(cx + ox, cy + 20, 28, 0, Math.PI * 2); c.fill();
+    });
+    [-40, 40].forEach(function (ox) {
+      var ex = cx + ox, ey = cy - 4, s = ox < 0 ? -1 : 1; /* s: outer side of this eye */
+      /* Brows carry most of the mood */
+      c.strokeStyle = '#3b2416'; c.lineWidth = mood === 'focus' || mood === 'firm' ? 4.8 : 3.8; c.beginPath();
+      if (mood === 'firm') { c.moveTo(ex - s * 17, ey - 24); c.quadraticCurveTo(ex, ey - 31, ex + s * 17, ey - 31); }
+      else if (mood === 'focus') { c.moveTo(ex - s * 17, ey - 26); c.quadraticCurveTo(ex + s * 3, ey - 34, ex + s * 17, ey - 29); }
+      else if (mood === 'glad') { c.moveTo(ex - 16, ey - 31); c.quadraticCurveTo(ex, ey - 38, ex + 16, ey - 31); }
+      else { c.moveTo(ex - 16, ey - 28); c.quadraticCurveTo(ex, ey - 33, ex + 16, ey - 28); }
+      c.stroke();
+      c.strokeStyle = '#1e1b4b'; c.lineWidth = lash;
+      if (shut) { /* blink: a closed lid; on a break: smiling eyes */
+        c.beginPath();
+        if (mood === 'nap') { c.lineWidth = lash + 0.6; c.arc(ex, ey + 12, 18, Math.PI * 1.16, Math.PI * 1.84); } else c.arc(ex, ey - 6, 19, Math.PI * 0.16, Math.PI * 0.84);
+        c.stroke(); return;
+      }
+      c.fillStyle = '#ffffff'; c.beginPath(); c.ellipse(ex, ey, 20, 23, 0, 0, Math.PI * 2); c.fill();
+      var ig = c.createLinearGradient(ex, ey - 20, ex, ey + 20);
+      ig.addColorStop(0, '#0f172a'); ig.addColorStop(0.5, eyeColHex || '#312e81'); ig.addColorStop(1, '#38bdf8');
+      c.fillStyle = ig; c.beginPath(); c.ellipse(ex, ey + 1, 16, 19.5, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#0f172a'; c.beginPath(); c.ellipse(ex, ey + 1, 8, 10, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#ffffff'; c.beginPath(); c.arc(ex - 6, ey - 7, 5.8, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(ex + 5.5, ey + 7, 2.8, 0, Math.PI * 2); c.fill();
+      if (mood === 'focus') { /* a four-point sparkle */
+        c.beginPath(); for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4, r = i % 2 ? 2.2 : 8.4; c[i ? 'lineTo' : 'moveTo'](ex + 5.5 + Math.sin(a) * r, ey - 5 - Math.cos(a) * r); } c.closePath(); c.fill();
+      }
+      var lid = mood === 'focus' ? 9 : mood === 'firm' ? 7 : 0; /* a lowered upper lid */
+      if (lid) {
+        c.save(); c.beginPath(); c.ellipse(ex, ey, 22, 25, 0, 0, Math.PI * 2); c.clip(); c.fillStyle = skinHex || '#fde6d2'; c.fillRect(ex - 26, ey - 28, 52, 28 - 23 + lid); c.restore();
+        c.strokeStyle = '#1e1b4b'; c.lineWidth = lash + 0.6; c.beginPath(); c.moveTo(ex - s * 17, ey - 23 + lid + (mood === 'firm' ? 3 : 1)); c.quadraticCurveTo(ex, ey - 26 + lid, ex + s * 19, ey - 20 + lid); c.stroke();
+      } else {
+        c.beginPath(); c.arc(ex, ey + 2, 21, Math.PI * 1.10, Math.PI * 1.90); c.stroke();
+        if (isFem) { c.lineWidth = 3.4; c.beginPath(); c.moveTo(ex + s * 19, ey - 8); c.lineTo(ex + s * 25, ey - 13); c.stroke(); }
+      }
+    });
+    /* Nose and mouth */
+    c.fillStyle = 'rgba(180,100,72,0.45)'; c.beginPath(); c.arc(cx, cy + 14, 2.8, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#9a3412'; c.lineWidth = 4.4;
+    if (mood === 'glad') { /* open smile */
+      var lips = function () { c.beginPath(); c.moveTo(cx - 14, cy + 25); c.quadraticCurveTo(cx, cy + 29, cx + 14, cy + 25); c.quadraticCurveTo(cx + 11, cy + 42, cx, cy + 42); c.quadraticCurveTo(cx - 11, cy + 42, cx - 14, cy + 25); c.closePath(); };
+      lips(); c.fillStyle = '#9f1239'; c.fill(); c.save(); c.clip(); c.fillStyle = '#fb7185'; c.beginPath(); c.ellipse(cx, cy + 43, 9, 7, 0, 0, Math.PI * 2); c.fill(); c.restore(); c.lineWidth = 3.2; lips(); c.stroke();
+    } else {
+      c.beginPath();
+      if (mood === 'firm') { c.moveTo(cx - 9, cy + 32); c.lineTo(cx + 9, cy + 32); }
+      else if (mood === 'focus') { c.moveTo(cx - 10, cy + 30); c.quadraticCurveTo(cx + 2, cy + 35, cx + 11, cy + 28); }
+      else c.arc(cx, cy + 20, 15, 0.22 * Math.PI, 0.78 * Math.PI);
+      c.stroke();
+    }
+    var tex = mkTex(cv, 0, 0, true);
+    faceTexCache[key] = tex; return tex;
+  }
+
+  /* ---------- v281: character kit ----------
+     All pieces of one moving part (body, leg, arm, head) are painted into ONE mesh with a colour per corner and a thin dark outline,
+     so a new outfit or hair style never costs extra draw calls. The screen shows the colour that was picked. */
+  var INK = '#2a2350', RAD = Math.PI / 180, vcToon = null, linCache = {}, unitGeo = {}, _km = null;
+  function vcMat() {
+    if (!vcToon) { vcToon = new T.MeshToonMaterial({ color: '#ffffff', vertexColors: true, gradientMap: getToonGradTex() }); vcToon.userData.keep = 1; }
+    return vcToon;
+  }
+  function lin(hex) { var c = linCache[hex]; if (!c) { var k = new T.Color(hex).convertSRGBToLinear(); c = linCache[hex] = [k.r, k.g, k.b]; } return c; }
+  function mixHex(a, b, k) { return '#' + new T.Color(a).lerp(new T.Color(b), k).getHexString(); }
+  function dk(hex, k) { return mixHex(hex, '#0f172a', k); }
+  function lt(hex, k) { return mixHex(hex, '#ffffff', k); }
+  function unit(k) { /* shapes of size 1, made once */
+    if (unitGeo[k]) return unitGeo[k];
+    return (unitGeo[k] = k === 'skull' ? new T.SphereGeometry(1, 28, 20) : k === 'orb' ? new T.SphereGeometry(1, 18, 12) : k === 'ball' ? new T.SphereGeometry(1, 12, 8) : k === 'lump' ? new T.SphereGeometry(1, 10, 6) : k === 'bead' ? new T.SphereGeometry(1, 8, 6) : k === 'dome' ? new T.SphereGeometry(1, 22, 7, 0, Math.PI * 2, 0, Math.PI / 2) :
+      k === 'box' ? new T.BoxGeometry(1, 1, 1) : k === 'can' ? new T.CylinderGeometry(1, 1, 1, 18) : k === 'cone' ? new T.ConeGeometry(1, 1, 10) : k === 'disc' ? new T.CircleGeometry(1, 9) : new T.TorusGeometry(1, 0.14, 6, 20));
+  }
+  function newPen() { return { p: [], n: [], c: [], i: [] }; }
+  /* at [x,y,z], rot [x,y,z] in degrees, size number or [x,y,z], ink = outline width (0 = none), col null = only the outline,
+     col function = colour by height; geo.userData.shade = darker places (0..1 per corner) */
+  function paint(pen, geo, col, at, rot, size, ink) {
+    if (!_km) _km = { m: new T.Matrix4(), q: new T.Quaternion(), e: new T.Euler(), v: new T.Vector3(), s: new T.Vector3(), n: new T.Matrix3() };
+    if (typeof geo === 'string') geo = unit(geo);
+    var k = _km, P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index.array, cnt = P.length / 3, base = pen.p.length / 3, sh = geo.userData.shade, rgb = typeof col === 'function' ? null : lin(col || INK), S = size == null ? 1 : size, i;
+    if (typeof S === 'number') S = [S, S, S]; rot = rot || [0, 0, 0]; at = at || [0, 0, 0];
+    k.m.compose(k.v.set(at[0], at[1], at[2]), k.q.setFromEuler(k.e.set(rot[0] * RAD, rot[1] * RAD, rot[2] * RAD)), k.s.set(S[0], S[1], S[2])); k.n.getNormalMatrix(k.m);
+    for (i = 0; i < cnt; i++) {
+      k.v.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).applyMatrix4(k.m); pen.p.push(k.v.x, k.v.y, k.v.z);
+      k.v.set(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]).applyMatrix3(k.n).normalize(); pen.n.push(k.v.x, k.v.y, k.v.z);
+      var h = rgb || col(pen.p[pen.p.length - 2]), f = sh ? 1 - sh[i] : 1; pen.c.push(h[0] * f, h[1] * f, h[2] * f);
+    }
+    var turn = S[0] * S[1] * S[2] < 0;
+    if (col) for (i = 0; i < I.length; i += 3) pen.i.push(base + I[i], base + I[i + (turn ? 2 : 1)], base + I[i + (turn ? 1 : 2)]);
+    if (ink) { /* the same shape a little bigger and inside out: only its far side is seen, as a line round the piece */
+      var b2 = base + cnt, o = lin(INK);
+      for (i = 0; i < cnt; i++) {
+        var a = (base + i) * 3; pen.p.push(pen.p[a] + pen.n[a] * ink, pen.p[a + 1] + pen.n[a + 1] * ink, pen.p[a + 2] + pen.n[a + 2] * ink);
+        pen.n.push(pen.n[a], pen.n[a + 1], pen.n[a + 2]); pen.c.push(o[0], o[1], o[2]);
+      }
+      for (i = 0; i < I.length; i += 3) pen.i.push(b2 + I[i], b2 + I[i + (turn ? 1 : 2)], b2 + I[i + (turn ? 2 : 1)]);
+    }
+  }
+  function penMesh(pen, parent, shadow) {
+    if (!pen.i.length) return null;
+    var g = new T.BufferGeometry(), F = T.Float32BufferAttribute;
+    g.setAttribute('position', new F(pen.p, 3)); g.setAttribute('normal', new F(pen.n, 3)); g.setAttribute('color', new F(pen.c, 3)); g.setIndex(pen.i);
+    var m = new T.Mesh(g, vcMat()); m.castShadow = !!shadow; if (parent) parent.add(m); return m;
+  }
+  function makeGeo(p, n, i) {
+    var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setIndex(i);
+    if (n) g.setAttribute('normal', new T.Float32BufferAttribute(n, 3)); else g.computeVertexNormals();
+    return g;
+  }
+  function radAt(prof, y) {
+    for (var i = 1; i < prof.length; i++) if (y >= prof[i][0]) { var a = prof[i - 1], b = prof[i], k = (y - b[0]) / (a[0] - b[0]); return b[1] + (a[1] - b[1]) * Math.max(0, Math.min(1, k)); }
+    return prof[prof.length - 1][1];
+  }
+  /* Round shape from a list [height, radius] (top first). o.a0 / o.a1 (degrees from the front, or a function of 0..1 from top to bottom)
+     cut a patch out of the same surface: collars, ties, pockets and letters are painted on that way */
+  function tube(prof, o) {
+    o = o || {}; var ex = o.ex || 1, ez = o.ez || 1, y0 = o.y0 == null ? prof[0][0] : o.y0, y1 = o.y1 == null ? prof[prof.length - 1][0] : o.y1, lift = o.lift || 0;
+    var fa = typeof o.a0 === 'function' ? o.a0 : null, fb = typeof o.a1 === 'function' ? o.a1 : null, A0 = o.a0 == null ? -180 : o.a0, A1 = o.a1 == null ? 180 : o.a1;
+    var span = fa || fb ? 60 : A1 - A0, na = o.na || Math.max(1, Math.ceil(span / 18)), ys = [], i, j, p = [], n = [], idx = [];
+    if (o.ny) for (j = 0; j <= o.ny; j++) ys.push(y0 + (y1 - y0) * j / o.ny);
+    else { ys = [y0]; prof.forEach(function (r) { if (r[0] < y0 - 0.004 && r[0] > y1 + 0.004) ys.push(r[0]); }); ys.push(y1); }
+    ys.forEach(function (y) {
+      var t = (y0 - y) / (y0 - y1 || 1), r = radAt(prof, y) + lift, sl = (radAt(prof, y + 0.03) - radAt(prof, y - 0.03)) / 0.06, a = fa ? fa(t) : A0, b = fb ? fb(t) : A1;
+      for (i = 0; i <= na; i++) {
+        var w = (a + (b - a) * i / na) * RAD, s = Math.sin(w), c = Math.cos(w); p.push(s * r * ex, y, c * r * ez);
+        var nx = ez * s, ny = -ex * ez * sl, nz = ex * c, l = Math.hypot(nx, ny, nz) || 1; n.push(nx / l, ny / l, nz / l);
+      }
+    });
+    for (j = 0; j < ys.length - 1; j++) for (i = 0; i < na; i++) { var q0 = j * (na + 1) + i, q1 = q0 + na + 1; idx.push(q0, q1, q1 + 1, q0, q1 + 1, q0 + 1); }
+    return makeGeo(p, n, idx);
+  }
+  /* Tail, lock of hair, handle: a soft tube through the points [x, y, z, radius] */
+  function limb(pts, seg, sub) {
+    seg = seg || 8;
+    if (sub) { /* rounder: extra points on a smooth curve */
+      var cu = new T.CatmullRomCurve3(pts.map(function (q) { return new T.Vector3(q[0], q[1], q[2]); })), N = (pts.length - 1) * sub, out = [];
+      for (var z = 0; z <= N; z++) { var c0 = cu.getPoint(z / N), f = z / sub, lo = Math.min(pts.length - 2, Math.floor(f)), e = f - lo; e = e * e * (3 - 2 * e); out.push([c0.x, c0.y, c0.z, pts[lo][3] + (pts[lo + 1][3] - pts[lo][3]) * e]); }
+      pts = out;
+    }
+    var V = T.Vector3, p = [], idx = [], u = null, prev = null, i, j, n = pts.length;
+    for (i = 0; i < n; i++) {
+      var a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], d = new V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      if (!u) u = Math.abs(d.y) > 0.9 ? new V(1, 0, 0) : new V(0, 1, 0); else u = prev;
+      u = u.clone().sub(d.clone().multiplyScalar(u.dot(d))).normalize(); prev = u; var w = new V().crossVectors(d, u);
+      for (j = 0; j < seg; j++) { var t = j / seg * Math.PI * 2, c = Math.cos(t) * pts[i][3], s = Math.sin(t) * pts[i][3]; p.push(pts[i][0] + u.x * c + w.x * s, pts[i][1] + u.y * c + w.y * s, pts[i][2] + u.z * c + w.z * s); }
+    }
+    for (i = 0; i < n - 1; i++) for (j = 0; j < seg; j++) { var k = (j + 1) % seg, A = i * seg + j, B = i * seg + k; idx.push(A, B, B + seg, A, B + seg, A + seg); }
+    [0, n - 1].forEach(function (e) { var c0 = p.length / 3; p.push(pts[e][0], pts[e][1], pts[e][2]); for (j = 0; j < seg; j++) { var k = (j + 1) % seg; if (e) idx.push(c0, e * seg + j, e * seg + k); else idx.push(c0, k, j); } });
+    return makeGeo(p, null, idx);
+  }
+  /* A ring of fur: r thick, n tufts */
+  function fur(R, r, n) {
+    var p = [], idx = [], N = n * 2, S = 6, i, j;
+    for (i = 0; i < N; i++) { var w = i / N * Math.PI * 2, t = i % 2 ? r * 0.7 : r; for (j = 0; j < S; j++) { var u = j / S * Math.PI * 2, q = R + Math.cos(u) * t; p.push(Math.sin(w) * q, Math.sin(u) * t, Math.cos(w) * q); } }
+    for (i = 0; i < N; i++) for (j = 0; j < S; j++) { var a = i * S + j, b = i * S + (j + 1) % S, c = ((i + 1) % N) * S + j, d = ((i + 1) % N) * S + (j + 1) % S; idx.push(a, c, d, a, d, b); }
+    return makeGeo(p, null, idx);
+  }
+  /* Hair is one shell round the head. line = its edge, drawn by hand per style: [degrees from the front, degrees down from the crown].
+     o.r radius, o.puff(angle, degrees down, 0..1 along the strand) = extra volume */
+  function shell(line, o) {
+    o = o || {}; var az = [], i, j, k, m = o.m || 7, R = o.r || 0.585, p = [0, R + (o.puff ? o.puff(0, 0, 0) : 0), 0], idx = [], shade = [0];
+    for (i = 0; i < line.length; i++) {
+      var A = line[i], B = line[(i + 1) % line.length], da = (i + 1 < line.length ? B[0] : B[0] + 360) - A[0], n0 = Math.max(1, Math.ceil(da / (o.da || 12)));
+      for (k = 0; k < n0; k++) az.push([A[0] + da * k / n0, A[1] + (B[1] - A[1]) * k / n0]);
+    }
+    var n = az.length, cut = az.map(function (z, q) { return Math.max(0, Math.min(1, ((az[(q + n - 1) % n][1] + az[(q + 1) % n][1]) / 2 - z[1]) / 7)); });
+    for (j = 1; j <= m + 1; j++) az.forEach(function (z, q) {
+      var t = Math.min(1, j / m), th = z[1] * (j > m ? 0.985 : t), r = j > m ? 0.536 : R + (o.puff ? o.puff(z[0], th, t) : 0), s = Math.sin(th * RAD);
+      p.push(Math.sin(z[0] * RAD) * s * r, Math.cos(th * RAD) * r, Math.cos(z[0] * RAD) * s * r); shade.push(o.flat ? 0 : cut[q] * 0.5 * Math.max(0, (t - 0.3) / 0.7));
+    });
+    for (i = 0; i < n; i++) idx.push(0, 1 + i, 1 + (i + 1) % n);
+    for (j = 0; j < m; j++) for (i = 0; i < n; i++) { var q1 = (i + 1) % n, a = 1 + j * n + i, b = 1 + j * n + q1; idx.push(a, a + n, b + n, a, b + n, b); }
+    var g = makeGeo(p, null, idx); g.userData.shade = shade; return g;
+  }
+
+  /* High-Contrast Stylized Anime-Game PMREM Reflection Map (deep sky + crisp sun highlight + dark ground bounce — zero whiteout!) */
+  function buildEnvReflectionMap() {
+    if (!T.PMREMGenerator || !renderer) return null;
+    try {
+      var pmrem = new T.PMREMGenerator(renderer);
+      var envScene = new T.Scene();
+      envScene.background = new T.Color('#4a6ea8');
+      var top = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({ color: '#38bdf8', side: T.DoubleSide })); top.rotation.x = Math.PI / 2; top.position.y = 14; envScene.add(top);
+      var bot = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshBasicMaterial({ color: '#6f5f4e', side: T.DoubleSide })); bot.rotation.x = Math.PI / 2; bot.position.y = -12; envScene.add(bot);
+      var sun = new T.Mesh(new T.SphereGeometry(3.2, 12, 12), new T.MeshBasicMaterial({ color: '#fde68a' })); sun.position.set(16, 12, 12); envScene.add(sun);
+      var sky = new T.Mesh(new T.PlaneGeometry(50, 20), new T.MeshBasicMaterial({ color: '#0284c7', side: T.DoubleSide })); sky.position.set(0, 4, -20); envScene.add(sky);
+      var warm = new T.Mesh(new T.PlaneGeometry(50, 20), new T.MeshBasicMaterial({ color: '#c9b08c', side: T.DoubleSide })); warm.position.set(0, 2, 20); envScene.add(warm);
+      var rt = pmrem.fromScene(envScene, 0.04);
+      pmrem.dispose();
+      return rt.texture;
+    } catch (e) { return null; }
+  }
+
+  /* Custom GLSL Makoto Shinkai Vivid Sky Dome + Procedural Painterly Clouds + Distant Open-World Horizon Silhouette */
+  function buildAnimeSkyDome() {
+    skyUniforms = {
+      topCol: { value: new T.Color('#1d4ed8') },
+      midCol: { value: new T.Color('#38bdf8') },
+      horCol: { value: new T.Color('#e0f2fe') },
+      sunDir: { value: new T.Vector3(0.45, 0.52, 0.45).normalize() },
+      sunCol: { value: new T.Color('#fef08a') },
+      uTime:  { value: 0 }
+    };
+    var mat = new T.ShaderMaterial({
+      uniforms: skyUniforms, side: T.BackSide, depthWrite: false,
+      vertexShader: 'varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader:
+        'uniform vec3 topCol; uniform vec3 midCol; uniform vec3 horCol; uniform vec3 sunDir; uniform vec3 sunCol; uniform float uTime; varying vec3 vPos;' +
+        'float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }' +
+        'float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }' +
+        'void main(){ float h = clamp(vPos.y, 0.0, 1.0); vec3 col = mix(horCol, midCol, smoothstep(0.0, 0.28, h)); col = mix(col, topCol, smoothstep(0.24, 0.82, h));' +
+        'vec2 uv = vPos.xz / (h + 0.35) * 1.45 + vec2(uTime * 0.012, uTime * 0.005);' +
+        'float cl = noise(uv) * 0.6 + noise(uv * 2.3) * 0.4; float cmask = smoothstep(0.56, 0.78, cl) * smoothstep(0.04, 0.22, h) * (1.0 - smoothstep(0.55, 0.88, h));' +
+        'col = mix(col, vec3(1.0, 0.99, 0.97), cmask * 0.42);' +
+        'float sd = max(dot(normalize(vPos), normalize(sunDir)), 0.0); col += sunCol * (pow(sd, 14.0) * 0.25 + pow(sd, 140.0) * 0.72); gl_FragColor = vec4(col, 1.0); }'
+    });
+    var dome = new T.Mesh(new T.SphereGeometry(275, 36, 22), mat);
+    scene.add(dome);
+
+    /* Scenic Surrounding Alpine Valley: Lush Snow-Capped Mountains + Animated Cascading Waterfall + Sparkling Turquoise Lake! */
+    var toonG = getToonGradTex();
+    /* Vast Lush Green Valley Floor surrounding the elevated Campus Deck */
+    var valleyFloor = new T.Mesh(new T.CircleGeometry(245, 48), new T.MeshToonMaterial({ color: '#4ade80', gradientMap: toonG }));
+    valleyFloor.rotation.x = -Math.PI / 2; valleyFloor.position.y = -2.2; scene.add(valleyFloor);
+
+    /* Sparkling Turquoise Mountain Lake outside the Office West & North Windows! */
+    var lakeMat = new T.MeshPhysicalMaterial({ color: '#0ea5e9', roughness: 0.12, metalness: 0.18, reflectivity: 0.92, transparent: true, opacity: 0.88, envMapIntensity: 0.95 });
+    var lake = new T.Mesh(new T.CircleGeometry(46, 36), lakeMat);
+    lake.rotation.x = -Math.PI / 2; lake.scale.set(0.85, 1.45, 1); lake.position.set(-96, -1.65, -24); scene.add(lake);
+    var lakeShore = new T.Mesh(new T.RingGeometry(44.5, 49, 36), new T.MeshToonMaterial({ color: '#d6d3d1', gradientMap: toonG }));
+    lakeShore.rotation.x = -Math.PI / 2; lakeShore.scale.set(0.85, 1.45, 1); lakeShore.position.set(-96, -1.78, -24); scene.add(lakeShore);
+
+    /* Layered Anime Mountains with Snow-Capped Summits around ALL 360 degrees */
+    var mtnCols = ['#15803d', '#0f766e', '#1d6f5c', '#2563eb', '#3b82f6'];
+    var snowCapM = new T.MeshToonMaterial({ color: '#f8fafc', gradientMap: toonG });
+    for (var m = 0; m < 22; m++) {
+      var ma = (m / 22) * Math.PI * 2, mr = 148 + (m % 3) * 22;
+      var mh = 34 + (m % 5) * 14, mw = 28 + (m % 4) * 11;
+      var mg = new T.Group(); mg.position.set(Math.cos(ma) * mr, -2.2, Math.sin(ma) * mr); scene.add(mg);
+      var mBody = new T.Mesh(new T.ConeGeometry(mw, mh, 6), new T.MeshToonMaterial({ color: mtnCols[m % mtnCols.length], gradientMap: toonG }));
+      mBody.position.y = mh / 2; mBody.rotation.y = m * 0.7; mg.add(mBody);
+      if (mh >= 44) {
+        var sCap = new T.Mesh(new T.ConeGeometry(mw * 0.34, mh * 0.34, 6), snowCapM);
+        sCap.position.y = mh * 0.835; sCap.rotation.y = m * 0.7; mg.add(sCap);
+      }
+    }
+
+    /* Iconic Cascading Waterfall Cliff straight outside the Office Glass Window (x = -114, z = -22)! */
+    var wfGroup = new T.Group(); wfGroup.position.set(-116, -2.0, -22); wfGroup.rotation.y = Math.PI / 2; scene.add(wfGroup);
+    var rockMat = new T.MeshToonMaterial({ color: '#475569', gradientMap: toonG });
+    var rockHi  = new T.MeshToonMaterial({ color: '#64748b', gradientMap: toonG });
+    [[-16, 17, 0, 18, 34], [16, 15, 2, 17, 30], [0, 19, -5, 22, 38], [-9, 9, 8, 12, 18], [10, 8, 8, 11, 16]].forEach(function (rk, ri) {
+      var cr = new T.Mesh(new T.ConeGeometry(rk[3], rk[4], 6), ri % 2 ? rockHi : rockMat);
+      cr.position.set(rk[0], rk[1], rk[2]); cr.rotation.y = ri * 0.8; wfGroup.add(cr);
+    });
+    var wfTopCap = new T.Mesh(new T.CylinderGeometry(16, 20, 4, 8), new T.MeshToonMaterial({ color: '#16a34a', gradientMap: toonG }));
+    wfTopCap.position.set(0, 32, -4); wfGroup.add(wfTopCap);
+    /* Animated Scrolling Foam Waterfall Ribbon */
+    var wfCv = D.createElement('canvas'); wfCv.width = 256; wfCv.height = 512;
+    var wfc = wfCv.getContext('2d');
+    var wfG = wfc.createLinearGradient(0, 0, 256, 0);
+    wfG.addColorStop(0, '#38bdf8'); wfG.addColorStop(0.25, '#e0f2fe'); wfG.addColorStop(0.5, '#0ea5e9'); wfG.addColorStop(0.75, '#ffffff'); wfG.addColorStop(1, '#38bdf8');
+    wfc.fillStyle = wfG; wfc.fillRect(0, 0, 256, 512);
+    for (var ws = 0; ws < 36; ws++) {
+      wfc.fillStyle = ws % 2 ? 'rgba(255,255,255,0.78)' : 'rgba(186,230,253,0.65)';
+      wfc.fillRect((ws * 37) % 236, (ws * 71) % 480, 12 + (ws % 3) * 8, 46 + (ws % 4) * 22);
+    }
+    waterfallTex = mkTex(wfCv, 1, 2, true);
+    var wfRibbon = new T.Mesh(new T.PlaneGeometry(11.5, 31), new T.MeshBasicMaterial({ map: waterfallTex, transparent: true, opacity: 0.92, side: T.DoubleSide, toneMapped: false }));
+    wfRibbon.position.set(0, 16, 6.2); wfRibbon.rotation.x = -0.18; wfGroup.add(wfRibbon);
+    /* Waterfall Splash Glow & Rising Mist Puffs */
+    var wfSplash = new T.Mesh(new T.PlaneGeometry(24, 14), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(255,255,255,0.82)', 'rgba(125,211,252,0.35)'), transparent: true, depthWrite: false, toneMapped: false }));
+    wfSplash.rotation.x = -Math.PI / 2; wfSplash.position.set(0, 0.7, 11); wfGroup.add(wfSplash);
+    wfMistPuffs = [];
+    for (var mp = 0; mp < 7; mp++) {
+      var msp = new T.Mesh(new T.SphereGeometry(2.2 + (mp % 3) * 0.7, 10, 8), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.52, toneMapped: false }));
+      msp.position.set((mp - 3) * 2.4, 2.2, 10.5 + (mp % 2) * 1.4); wfGroup.add(msp);
+      wfMistPuffs.push({ mesh: msp, baseX: (mp - 3) * 2.4, phase: mp * 0.14 });
+    }
+
+    /* Iconic Hollywood-Style Freestanding 3D AISIN Delta Icon + Individual Letters (A I S I N) + "We Touch the Future" + Futuristic Concept EV Car! */
+    var hwGroup = new T.Group(); hwGroup.position.set(-2, -2.0, -118); scene.add(hwGroup);
+    /* Lush Hero Green Mountain Ridge supporting the Freestanding AISIN Landmark */
+    var hwHill = new T.Mesh(new T.ConeGeometry(68, 56, 7), new T.MeshToonMaterial({ color: '#15803d', gradientMap: toonG }));
+    hwHill.scale.set(1.65, 1, 0.72); hwHill.position.set(4, 27, -15); hwHill.rotation.y = 0.2; hwGroup.add(hwHill);
+    var hwSnow = new T.Mesh(new T.ConeGeometry(24, 20, 7), snowCapM);
+    hwSnow.scale.set(1.65, 1, 0.72); hwSnow.position.set(4, 45.5, -15); hwSnow.rotation.y = 0.2; hwGroup.add(hwSnow);
+
+    var strutMat = new T.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.5, roughness: 0.35, envMapIntensity: 0.55 });
+    var aisinFaceMat = new T.MeshBasicMaterial({ color: '#f8fafc', toneMapped: false });
+    var aisinSideMat = new T.MeshStandardMaterial({ color: '#001e78', metalness: 0.35, roughness: 0.25, emissive: '#001e78', emissiveIntensity: 0.35 });
+    var aisinNavyMat = new T.MeshStandardMaterial({ color: '#002288', metalness: 0.4, roughness: 0.22, emissive: '#1e3a8a', emissiveIntensity: 0.3 });
+    var extOpt = { depth: 1.5, bevelEnabled: true, bevelThickness: 0.22, bevelSize: 0.16, bevelSegments: 3 };
+
+    /* 1) Freestanding 3D Sculpted AISIN Triangle/Delta Icon (left of A I S I N) */
+    var icoG = new T.Group(); icoG.position.set(-34, 22.8, 10.2); hwGroup.add(icoG);
+    var triShape = new T.Shape();
+    triShape.moveTo(0, 10.4); triShape.lineTo(5.6, 0); triShape.lineTo(-5.6, 0); triShape.closePath();
+    var triHole = new T.Path();
+    triHole.moveTo(0, 6.9); triHole.lineTo(-2.8, 1.5); triHole.lineTo(3.4, 1.5); triHole.closePath();
+    triShape.holes.push(triHole);
+    var icoMesh = new T.Mesh(new T.ExtrudeGeometry(triShape, { depth: 1.8, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.18, bevelSegments: 3 }), [aisinFaceMat, aisinNavyMat]);
+    icoG.add(icoMesh);
+    var icoAccent = new T.Mesh(new T.BoxGeometry(6.8, 0.55, 2.2), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false }));
+    icoAccent.position.set(1.2, 1.4, 0.9); icoAccent.rotation.z = 0.28; icoG.add(icoAccent);
+    [-3.5, 3.5].forEach(function (lx) {
+      var lg = new T.Mesh(new T.BoxGeometry(0.42, 11, 0.42), strutMat); lg.position.set(lx, -5.2, 0.7); icoG.add(lg);
+    });
+
+    /* 2) Individual Freestanding 3D Hollywood Letters: A  I  S  I  N (with italic AISIN slant & steel truss legs!) */
+    function addLetterMesh(shape, px) {
+      var lg = new T.Group(); lg.position.set(px, 23.0, 10.2); hwGroup.add(lg);
+      var geo = new T.ExtrudeGeometry(shape, extOpt);
+      /* Apply authentic AISIN rightward italic shear */
+      var pos = geo.attributes.position;
+      for (var i = 0; i < pos.count; i++) { pos.setX(i, pos.getX(i) + pos.getY(i) * 0.24); }
+      geo.computeVertexNormals();
+      var mesh = new T.Mesh(geo, [aisinFaceMat, aisinSideMat]);
+      mesh.castShadow = true; lg.add(mesh);
+      /* Hollywood steel scaffolding legs behind each individual letter */
+      [1.2, 5.2].forEach(function (sx) {
+        var vLeg = new T.Mesh(new T.BoxGeometry(0.38, 13.5, 0.38), strutMat); vLeg.position.set(sx, -4.5, -0.3); lg.add(vLeg);
+        var bLeg = new T.Mesh(new T.BoxGeometry(0.34, 15.0, 0.34), strutMat); bLeg.position.set(sx, -3.8, -3.2); bLeg.rotation.x = 0.4; lg.add(bLeg);
+      });
+      /* Golden uplight spotlight at foot of each letter */
+      var lamp = new T.Mesh(new T.SphereGeometry(0.45, 10, 8), new T.MeshBasicMaterial({ color: '#fef08a', toneMapped: false }));
+      lamp.position.set(3.4, -0.4, 1.8); lg.add(lamp);
+      var glow = new T.Mesh(new T.PlaneGeometry(7.5, 13), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(56,189,248,0.28)', 'rgba(255,255,255,0.06)'), transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false }));
+      glow.position.set(4.2, 5.2, 1.4); lg.add(glow);
+    }
+
+    /* Shape A (sweeping AISIN left curve + curved crossbar) */
+    var sA = new T.Shape();
+    sA.moveTo(0, 0); sA.lineTo(1.2, 7.6); sA.quadraticCurveTo(1.8, 10.2, 4.6, 10.2); sA.lineTo(8.2, 10.2); sA.lineTo(8.2, 0); sA.lineTo(5.8, 0); sA.lineTo(5.8, 3.6); sA.quadraticCurveTo(3.5, 3.6, 2.4, 2.2); sA.lineTo(2.1, 0); sA.closePath();
+    var hA = new T.Path(); hA.moveTo(2.8, 4.9); hA.lineTo(5.8, 4.9); hA.lineTo(5.8, 8.2); hA.lineTo(4.6, 8.2); hA.quadraticCurveTo(3.3, 8.2, 3.0, 6.8); hA.closePath();
+    sA.holes.push(hA); addLetterMesh(sA, -24.5);
+
+    /* Shape I #1 */
+    var sI1 = new T.Shape();
+    sI1.moveTo(1.2, 0); sI1.lineTo(3.8, 0); sI1.lineTo(3.8, 10.2); sI1.lineTo(1.2, 10.2); sI1.closePath();
+    addLetterMesh(sI1, -13.2);
+
+    /* Shape S (dynamic AISIN diagonal S) */
+    var sS = new T.Shape();
+    sS.moveTo(0.2, 0); sS.lineTo(5.6, 0); sS.quadraticCurveTo(8.2, 0, 8.2, 2.8); sS.quadraticCurveTo(8.2, 4.8, 5.8, 5.8); sS.lineTo(3.4, 6.8); sS.quadraticCurveTo(2.6, 7.2, 2.6, 7.8); sS.quadraticCurveTo(2.6, 8.3, 3.6, 8.3); sS.lineTo(7.8, 8.3); sS.lineTo(7.8, 10.2); sS.lineTo(2.6, 10.2); sS.quadraticCurveTo(0.2, 10.2, 0.2, 7.6); sS.quadraticCurveTo(0.2, 5.7, 2.6, 4.7); sS.lineTo(5.0, 3.7); sS.quadraticCurveTo(5.8, 3.3, 5.8, 2.6); sS.quadraticCurveTo(5.8, 1.9, 4.6, 1.9); sS.lineTo(0.2, 1.9); sS.closePath();
+    addLetterMesh(sS, -6.2);
+
+    /* Shape I #2 */
+    var sI2 = new T.Shape();
+    sI2.moveTo(1.2, 0); sI2.lineTo(3.8, 0); sI2.lineTo(3.8, 10.2); sI2.lineTo(1.2, 10.2); sI2.closePath();
+    addLetterMesh(sI2, 4.8);
+
+    /* Shape N (rounded AISIN top-right arch) */
+    var sN = new T.Shape();
+    sN.moveTo(0.4, 0); sN.lineTo(2.9, 0); sN.lineTo(2.9, 8.1); sN.lineTo(5.4, 8.1); sN.quadraticCurveTo(6.2, 8.1, 6.2, 7.2); sN.lineTo(6.2, 0); sN.lineTo(8.7, 0); sN.lineTo(8.7, 7.6); sN.quadraticCurveTo(8.7, 10.2, 6.0, 10.2); sN.lineTo(0.4, 10.2); sN.closePath();
+    addLetterMesh(sN, 11.4);
+
+    /* 3) Freestanding Illuminated Slogan: "We Touch the Future" (transparent cutout letters, ZERO box background!) */
+    var slCv = D.createElement('canvas'); slCv.width = 1024; slCv.height = 160;
+    var slC = slCv.getContext('2d');
+    slC.font = 'italic 900 84px "Segoe UI","Arial",sans-serif'; slC.textAlign = 'center'; slC.textBaseline = 'middle';
+    slC.shadowColor = 'rgba(0,30,120,0.85)'; slC.shadowBlur = 16; slC.shadowOffsetY = 5;
+    slC.lineWidth = 10; slC.strokeStyle = '#001e78'; slC.lineJoin = 'round'; slC.strokeText('We Touch the Future', 512, 82);
+    slC.shadowColor = 'rgba(56,189,248,0.9)'; slC.shadowBlur = 18;
+    slC.fillStyle = '#ffffff'; slC.fillText('We Touch the Future', 512, 82);
+    var slTex = mkTex(slCv, 0, 0, true);
+    var slMesh = new T.Mesh(new T.PlaneGeometry(46, 7.2), new T.MeshBasicMaterial({ map: slTex, transparent: true, alphaTest: 0.04, side: T.DoubleSide, toneMapped: false }));
+    slMesh.position.set(-2.5, 17.8, 11.4); hwGroup.add(slMesh);
+
+    /* 4) Futuristic AISIN Concept EV Car rotating on a Luminous Motor-Show Turntable right beside the Mountain Sign! */
+    var carStage = new T.Group(); carStage.position.set(36, 17.2, 13.5); hwGroup.add(carStage);
+    /* Elevated Futuristic Cliffside Pedestal + Glowing Cyan/Blue Turntable Rings */
+    var pedPillar = new T.Mesh(new T.CylinderGeometry(8.5, 11.5, 18, 28), new T.MeshStandardMaterial({ color: '#1e293b', metalness: 0.55, roughness: 0.35 }));
+    pedPillar.position.y = -9.2; carStage.add(pedPillar);
+    var pedDeck = new T.Mesh(new T.CylinderGeometry(10.8, 11.2, 0.75, 36), new T.MeshStandardMaterial({ color: '#0f172a', metalness: 0.65, roughness: 0.2 }));
+    pedDeck.position.y = -0.35; carStage.add(pedDeck);
+    var pedRing1 = new T.Mesh(new T.TorusGeometry(10.9, 0.24, 12, 48), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false }));
+    pedRing1.rotation.x = Math.PI / 2; pedRing1.position.y = 0.06; carStage.add(pedRing1);
+    var pedRing2 = new T.Mesh(new T.TorusGeometry(8.6, 0.14, 10, 40), new T.MeshBasicMaterial({ color: '#818cf8', toneMapped: false }));
+    pedRing2.rotation.x = Math.PI / 2; pedRing2.position.y = 0.08; carStage.add(pedRing2);
+    var pedGlow = new T.Mesh(new T.PlaneGeometry(24, 24), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(56,189,248,0.48)', 'rgba(129,140,248,0.14)'), transparent: true, depthWrite: false, toneMapped: false }));
+    pedGlow.rotation.x = -Math.PI / 2; pedGlow.position.y = 0.1; carStage.add(pedGlow);
+
+    /* Sculpted Futuristic Concept EV Coupe (inspired by AISIN Future Mobility Concept!) */
+    futureCarSpin = new T.Group(); futureCarSpin.position.y = 0.35; carStage.add(futureCarSpin);
+    var carPearl = new T.MeshPhysicalMaterial({ color: '#f8fafc', metalness: 0.38, roughness: 0.14, reflectivity: 0.96, envMapIntensity: 0.95 });
+    var carDark  = new T.MeshStandardMaterial({ color: '#0f172a', metalness: 0.65, roughness: 0.22, envMapIntensity: 0.8 });
+    var carGlass = new T.MeshPhysicalMaterial({ color: '#0284c7', metalness: 0.25, roughness: 0.06, transparent: true, opacity: 0.78, reflectivity: 1.0, envMapIntensity: 1.0 });
+    /* Lower Aerodynamic Chassis & Side Carbon Blade */
+    var chas = new T.Mesh(new T.BoxGeometry(13.8, 1.75, 6.2), carPearl); chas.position.y = 2.05; futureCarSpin.add(chas);
+    var nose = new T.Mesh(new T.SphereGeometry(3.1, 20, 14), carPearl); nose.scale.set(1.35, 0.52, 0.98); nose.position.set(5.4, 2.0, 0); futureCarSpin.add(nose);
+    var tail = new T.Mesh(new T.SphereGeometry(3.15, 20, 14), carPearl); tail.scale.set(1.25, 0.62, 0.98); tail.position.set(-5.2, 2.25, 0); futureCarSpin.add(tail);
+    var under = new T.Mesh(new T.BoxGeometry(12.8, 0.45, 5.8), carDark); under.position.y = 1.15; futureCarSpin.add(under);
+    [-3.12, 3.12].forEach(function (sz) {
+      var slash = new T.Mesh(new T.BoxGeometry(7.2, 0.72, 0.18), carDark); slash.position.set(0.2, 2.05, sz); slash.rotation.z = 0.12; futureCarSpin.add(slash);
+      var neonTrim = new T.Mesh(new T.BoxGeometry(6.8, 0.14, 0.22), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false })); neonTrim.position.set(0.2, 1.62, sz); futureCarSpin.add(neonTrim);
+    });
+    /* Wrap-Around Panoramic Teardrop Glass Canopy */
+    var canopy = new T.Mesh(new T.SphereGeometry(3.45, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.56), carGlass);
+    canopy.scale.set(1.85, 0.88, 0.84); canopy.position.set(-0.3, 2.55, 0); futureCarSpin.add(canopy);
+    /* Sculpted White Roof Spine Arch over Canopy */
+    var arch = new T.Mesh(new T.TorusGeometry(4.4, 0.28, 10, 28, Math.PI), carPearl);
+    arch.scale.set(1.35, 0.68, 1); arch.position.set(-0.3, 2.7, 0); futureCarSpin.add(arch);
+    /* Razor-Thin Glowing Cyan Laser Headlight Bar + Neon Magenta Rear Taillight Bar */
+    var hlBar = new T.Mesh(new T.BoxGeometry(0.24, 0.34, 4.9), new T.MeshBasicMaterial({ color: '#7dd3fc', toneMapped: false })); hlBar.position.set(9.1, 2.15, 0); futureCarSpin.add(hlBar);
+    var tlBar = new T.Mesh(new T.BoxGeometry(0.24, 0.36, 5.1), new T.MeshBasicMaterial({ color: '#f43f5e', toneMapped: false })); tlBar.position.set(-8.8, 2.45, 0); futureCarSpin.add(tlBar);
+    /* 4 Glowing Futuristic Turbine Wheels (Cyan Front + Neon Rose/Magenta Rear matching AISIN Concept!) */
+    [[4.5, -2.95, '#38bdf8'], [4.5, 2.95, '#38bdf8'], [-4.5, -2.95, '#f472b6'], [-4.5, 2.95, '#f472b6']].forEach(function (w) {
+      var wg = new T.Group(); wg.position.set(w[0], 1.55, w[1]); futureCarSpin.add(wg);
+      var tire = new T.Mesh(new T.CylinderGeometry(1.52, 1.52, 0.82, 22), carDark); tire.rotation.x = Math.PI / 2; wg.add(tire);
+      var rimL = new T.Mesh(new T.TorusGeometry(1.05, 0.16, 10, 24), new T.MeshBasicMaterial({ color: w[2], toneMapped: false })); rimL.position.z = w[1] > 0 ? 0.42 : -0.42; wg.add(rimL);
+      var hub = new T.Mesh(new T.CylinderGeometry(0.45, 0.45, 0.9, 14), new T.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })); hub.rotation.x = Math.PI / 2; wg.add(hub);
+    });
+    var carSign = makeSignSprite('⚡ AISIN Future Mobility Concept', 'rgba(15,23,42,0.92)', '#7dd3fc', '#38bdf8', 520, 68, 12.5);
+    carSign.position.set(0, 7.6, 0); carStage.add(carSign);
+
+    /* Scenic Pine Forest & Cherry-Blossom Trees encircling the Campus Outside */
+    var pineMat = new T.MeshToonMaterial({ color: '#166534', gradientMap: toonG });
+    var sakuraMat = new T.MeshToonMaterial({ color: '#f9a8d4', gradientMap: toonG });
+    var barkMat = new T.MeshToonMaterial({ color: '#78350f', gradientMap: toonG });
+    for (var pt = 0; pt < 28; pt++) {
+      var pa = (pt / 28) * Math.PI * 2;
+      var px = Math.cos(pa) * (82 + (pt % 3) * 14), pz = Math.sin(pa) * (58 + (pt % 3) * 12);
+      if (px < -72 && pz > -56 && pz < 10) continue; /* keep lake & waterfall sightline clear! */
+      var pg = new T.Group(); pg.position.set(px, -2.0, pz); scene.add(pg);
+      var ptr = new T.Mesh(new T.CylinderGeometry(0.45, 0.7, 3.8, 8), barkMat); ptr.position.y = 1.9; pg.add(ptr);
+      if (pt % 5 === 0) {
+        var sk = new T.Mesh(new T.SphereGeometry(3.2, 12, 10), sakuraMat); sk.position.y = 5.4; pg.add(sk);
+      } else {
+        var c1 = new T.Mesh(new T.ConeGeometry(3.4, 5.2, 7), pineMat); c1.position.y = 5.0; pg.add(c1);
+        var c2 = new T.Mesh(new T.ConeGeometry(2.5, 4.4, 7), pineMat); c2.position.y = 7.8; pg.add(c2);
+      }
+    }
+
+    /* Crisp Sunlit Anime Cumulus Clouds with Lit Tops & Soft Blue Undersides */
+    clouds = [];
+    var cloudTopM = new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.94, toneMapped: false });
+    var cloudBaseM = new T.MeshBasicMaterial({ color: '#bae6fd', transparent: true, opacity: 0.88, toneMapped: false });
+    for (var i = 0; i < 12; i++) {
+      var cg = new T.Group();
+      var ang = (i / 12) * Math.PI * 2, rad = 128 + (i % 3) * 18;
+      cg.position.set(Math.cos(ang) * rad, 42 + (i % 4) * 7, Math.sin(ang) * rad);
+      for (var p = 0; p < 4; p++) {
+        var puff = new T.Mesh(new T.SphereGeometry(5.5 + (p % 2) * 2.5, 14, 12), p === 0 ? cloudBaseM : cloudTopM);
+        puff.position.set((p - 1.5) * 5.2, p === 0 ? -0.9 : (p % 2) * 2.1, (p % 3 - 1) * 2.0);
+        puff.scale.set(1.35, 0.62, 1.0); cg.add(puff);
+      }
+      scene.add(cg); clouds.push({ g: cg, ang: ang, rad: rad, spd: 0.008 + (i % 3) * 0.003 });
+    }
+  }
+
+  /* ---------- Giant Wall TV & Gemba %OEE/%NG Chart Board Textures ---------- */
+  function refreshWallTvTexture() {
+    if (!wallTvCtx || !wallTvTex) return;
+    var c = wallTvCtx, Wc = 1280, Hc = 448, FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    var grad = c.createLinearGradient(0, 0, Wc, Hc);
+    grad.addColorStop(0, '#0f172a'); grad.addColorStop(0.5, '#1e1b4b'); grad.addColorStop(1, '#0f172a');
+    c.fillStyle = grad; c.fillRect(0, 0, Wc, Hc);
+    c.fillStyle = 'rgba(79,70,229,0.52)'; c.fillRect(0, 0, Wc, 66);
+    c.fillStyle = '#38bdf8'; c.fillRect(0, 64, Wc, 4);
+    c.font = '800 28px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText('📺  QE ELECTRONICS · แผนงานร่วมกัน (SHARED TEAM TV)', 28, 34);
+    c.font = '700 20px ' + FONT; c.fillStyle = '#bae6fd'; c.textAlign = 'right';
+    c.fillText(todayYmd() + ' · ' + fmtClock(Date.now()) + ' · คลิกหรือกด Space เพื่อแก้ไข', Wc - 28, 34);
+
+    function drawCol(x, w, title, accent, rows, emptyTxt) {
+      c.fillStyle = 'rgba(255,255,255,0.06)'; rr2d(c, x, 84, w, 344, 16); c.fill();
+      c.strokeStyle = 'rgba(148,163,184,0.3)'; c.lineWidth = 2; c.stroke();
+      c.fillStyle = accent; rr2d(c, x + 14, 98, 7, 30, 3.5); c.fill();
+      c.font = '800 22px ' + FONT; c.fillStyle = '#f8fafc'; c.textAlign = 'left'; c.fillText(title, x + 30, 114);
+      if (!rows.length) { c.font = '600 18px ' + FONT; c.fillStyle = '#94a3b8'; c.fillText(emptyTxt, x + 20, 166); return; }
+      rows.slice(0, 5).forEach(function (r, idx) {
+        var ry = 144 + idx * 54;
+        c.fillStyle = r.hl ? 'rgba(239,68,68,0.25)' : 'rgba(15,23,42,0.58)'; rr2d(c, x + 14, ry, w - 28, 46, 10); c.fill();
+        c.font = '700 18px ' + FONT; c.fillStyle = r.done ? '#86efac' : '#f1f5f9';
+        c.fillText(r.main.length > 27 ? (r.main.slice(0, 26) + '…') : r.main, x + 22, ry + 16);
+        c.font = '600 14.5px ' + FONT; c.fillStyle = r.hl ? '#fca5a5' : '#94a3b8';
+        c.fillText(r.sub, x + 22, ry + 36);
+      });
+    }
+    var pinRows = (sharedBoard.items || []).map(function (it) { return { main: (it.done ? '✅ ' : '📌 ') + it.text, sub: 'โดย ' + (it.owner || 'ทีม QE'), done: !!it.done, hl: false }; });
+    var taskRows = (taskCache._allOpen || []).slice(0, 5).map(function (t) { return { main: (t.late ? '🔴 ' : '🔵 ') + t.issue, sub: (t.owner || '-') + ' · Due ' + (t.due || '-'), hl: !!t.late }; });
+    var mtgRows = (mtgData.allToday || []).slice(0, 5).map(function (m) { return { main: (m.isNow ? '🔴 ' : '🗓️ ') + m.title, sub: (m.time || '') + ' · ' + m.roomRaw, hl: !!m.isNow }; });
+    drawCol(20, 402, '📌 แผนงานร่วมกันที่ปักหมุด', '#38bdf8', pinRows, 'คลิกจอ TV หรือกด Space เพื่อเพิ่มแผนทีม');
+    drawCol(439, 402, '🔥 งาน Tracker ทีม (' + (taskCache._allOpen || []).length + ')', '#f59e0b', taskRows, '✅ ไม่มีงานค้าง');
+    drawCol(858, 402, '🗓️ ประชุมวันนี้ (' + (mtgData.allToday || []).length + ')', '#a78bfa', mtgRows, 'ไม่มีประชุมวันนี้');
+    wallTvTex.needsUpdate = true;
+  }
+
+  function refreshGembaOeeBoard() {
+    if (!oeeBoardCtx || !oeeBoardTex) return;
+    var c = oeeBoardCtx, Wc = 1280, Hc = 400, FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    var icAll = loadInitCtlAll();
+    var grad = c.createLinearGradient(0, 0, Wc, Hc);
+    grad.addColorStop(0, '#06281e'); grad.addColorStop(0.5, '#0f172a'); grad.addColorStop(1, '#06281e');
+    c.fillStyle = grad; c.fillRect(0, 0, Wc, Hc);
+    c.fillStyle = 'rgba(22,163,74,0.48)'; c.fillRect(0, 0, Wc, 60);
+    c.fillStyle = '#4ade80'; c.fillRect(0, 58, Wc, 3);
+    c.font = '800 26px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText('📈  GEMBA INITIAL CONTROL · %OEE & %NG', 26, 30);
+    c.font = '700 18px ' + FONT; c.fillStyle = '#bbf7d0'; c.textAlign = 'right';
+    var okN = LINES.filter(function (b) { return liveStatus(b.no).fresh; }).length;
+    c.fillText('มีข้อมูล ' + OEE_STALE_DAYS + ' วันล่าสุด ' + okN + '/' + LINES.length + ' ไลน์ · คลิกดู Initial Control เต็ม', Wc - 26, 30);
+
+    var focus = icAll.filter(function (x) { return x.recent.length; })[0] || icAll[0] || null;
+    c.fillStyle = 'rgba(255,255,255,0.06)'; rr2d(c, 20, 76, 760, 304, 14); c.fill();
+    c.strokeStyle = 'rgba(74,222,128,0.35)'; c.lineWidth = 2; c.stroke();
+    c.font = '800 19px ' + FONT; c.fillStyle = '#ecfdf5'; c.textAlign = 'left';
+    c.fillText(focus ? ('ไลน์ ' + (focus.line.name || focus.line.id) + ' · กราฟ %OEE (แท่งเขียว) & %NG (เส้นส้มแดง)') : 'กราฟ %OEE & %NG (ซิงก์อัตโนมัติจาก Initial Control)', 38, 104);
+
+    var pts = focus ? focus.recent : [];
+    var gx = 68, gy = 132, gw = 680, gh = 200, n = pts.length, bw = Math.min(54, (gw / Math.max(1, n)) * 0.56);
+    c.strokeStyle = 'rgba(148,163,184,0.22)'; c.lineWidth = 1.5;
+    [0, 50, 85, 100].forEach(function (v) {
+      var yy = gy + gh - (v / 100) * gh; c.beginPath(); c.moveTo(gx, yy); c.lineTo(gx + gw, yy); c.stroke();
+      c.font = '700 13px ' + FONT; c.fillStyle = v === 85 ? '#fbbf24' : '#94a3b8'; c.textAlign = 'right'; c.fillText(v + '%', gx - 8, yy);
+    });
+    var tOee = (focus && focus.line.tOee) ? Number(focus.line.tOee) : 85, ty = gy + gh - (Math.min(100, tOee) / 100) * gh;
+    c.save(); c.strokeStyle = '#fbbf24'; c.lineWidth = 2.5; c.setLineDash([8, 6]); c.beginPath(); c.moveTo(gx, ty); c.lineTo(gx + gw, ty); c.stroke(); c.restore();
+
+    if (!pts.length) { c.font = '700 20px ' + FONT; c.fillStyle = '#cbd5e1'; c.textAlign = 'center'; c.fillText('ยังไม่มีข้อมูล %OEE / %NG', gx + gw / 2, gy + gh / 2); }
+    var ngCoords = [];
+    pts.forEach(function (p, i) {
+      var cx = gx + (gw / n) * (i + 0.5), oee = p.oee != null ? Math.max(0, Math.min(100, p.oee)) : 0, bh = (oee / 100) * gh;
+      var barG = c.createLinearGradient(0, gy + gh - bh, 0, gy + gh);
+      barG.addColorStop(0, oee >= tOee ? '#4ade80' : '#fbbf24'); barG.addColorStop(1, oee >= tOee ? '#15803d' : '#b45309');
+      c.fillStyle = barG; rr2d(c, cx - bw / 2, gy + gh - bh, bw, bh, 6); c.fill();
+      c.font = '800 14px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'center'; if (oee > 0) c.fillText(oee.toFixed(0) + '%', cx, gy + gh - bh - 10);
+      c.font = '700 13px ' + FONT; c.fillStyle = '#cbd5e1'; c.fillText(String(p.date || '').slice(-5), cx, gy + gh + 18);
+      if (p.pctNg == null) return;
+      var ngVal = Number(p.pctNg) || 0;
+      ngCoords.push({ x: cx, y: gy + gh - (Math.min(5, ngVal) / 5) * (gh * 0.72), v: ngVal });
+    });
+    if (ngCoords.length > 1) {
+      c.strokeStyle = '#fb7185'; c.lineWidth = 3.5; c.beginPath();
+      ngCoords.forEach(function (pt, idx) { if (idx === 0) c.moveTo(pt.x, pt.y); else c.lineTo(pt.x, pt.y); }); c.stroke();
+      ngCoords.forEach(function (pt) {
+        c.fillStyle = '#f43f5e'; c.beginPath(); c.arc(pt.x, pt.y, 5.5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fecdd3'; c.font = '700 12.5px ' + FONT; c.textAlign = 'center'; c.fillText(pt.v.toFixed(2) + '%', pt.x, pt.y - 12);
+      });
+    }
+    c.fillStyle = 'rgba(255,255,255,0.06)'; rr2d(c, 800, 76, 460, 304, 14); c.fill();
+    c.strokeStyle = 'rgba(56,189,248,0.35)'; c.lineWidth = 2; c.stroke();
+    c.font = '800 20px ' + FONT; c.fillStyle = '#bae6fd'; c.textAlign = 'left'; c.fillText('📊 สรุปรายไลน์ (Initial Control)', 820, 106);
+    if (icAll.length) {
+      icAll.slice(0, 4).forEach(function (it, idx) {
+        var ry = 134 + idx * 58;
+        c.fillStyle = 'rgba(15,23,42,0.62)'; rr2d(c, 818, ry, 424, 50, 10); c.fill();
+        c.font = '800 18px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.fillText(String(it.line.name || it.line.id), 832, ry + 18);
+        var oStr = (it.latest && it.latest.oee != null) ? ('OEE ' + it.latest.oee + '%') : 'OEE -', nStr = (it.latest && it.latest.pctNg != null) ? ('NG ' + it.latest.pctNg + '%') : 'NG -';
+        c.font = '700 15px ' + FONT; c.fillStyle = '#86efac'; c.fillText(oStr + ' · ', 832, ry + 39);
+        c.fillStyle = '#fda4af'; c.fillText(nStr + ' · ค้าง ' + it.openIssues.length, 945, ry + 39);
+        c.font = '600 14px ' + FONT; c.fillStyle = '#94a3b8'; c.textAlign = 'right'; c.fillText(it.latest ? it.latest.date : 'ไม่มีข้อมูล', 1230, ry + 18); c.textAlign = 'left';
+      });
+    } else {
+      c.font = '700 17px ' + FONT; c.fillStyle = '#cbd5e1'; c.fillText('⚪ ยังไม่มีข้อมูลใน Initial Control', 822, 165);
+      c.font = '600 15px ' + FONT; c.fillStyle = '#94a3b8'; c.fillText('เมื่อนำเข้า OEE PDF ในหน้า Initial Control', 822, 200);
+      c.fillText('กราฟ %OEE และ %NG จะอัปเดตสดบนจอนี้ทันที', 822, 226);
+    }
+    oeeBoardTex.needsUpdate = true;
+    lineMeshes.forEach(function (lm) { refreshMachineMiniScreen(lm); });
+  }
+
+  /* The name sign above a machine takes the colour of its status (redrawn only when the status changes) */
+  var SIGN_BG = { red: 'rgba(153,27,27,0.94)', amber: 'rgba(146,64,14,0.94)', green: 'rgba(6,78,59,0.92)', none: 'rgba(255,253,248,0.9)' };
+  var SIGN_BD = { red: '#fca5a5', amber: '#fbbf24', green: '#4ade80', none: '#cbd5e1' };
+  /* Signs grow when far and shrink when near, anchored at their bottom edge so they never cover what they name */
+  var signs = [], _sv = null;
+  function addSign(sp, ref, min, max) {
+    var w = sp.scale.x, h = sp.scale.y; sp.center.set(0.5, 0); sp.position.y -= h / 2;
+    signs.push({ sp: sp, w: w, h: h, ref: ref, min: min, max: max });
+  }
+  function collectSigns() {
+    scene.traverse(function (o) { if (o.isSprite && o.scale.x >= 2.4) { if (o.scale.x > 8) addSign(o, 62, 0.2, 1.15); else addSign(o, 30, 0.36, 1.7); } });
+  }
+  function inScene(o) { var p = o; while (p) { if (p === scene) return true; p = p.parent; } return false; }
+  function scaleSigns() {
+    if (!_sv) _sv = new T.Vector3();
+    for (var i = signs.length - 1; i >= 0; i--) {
+      var s = signs[i]; if (!inScene(s.sp)) { signs.splice(i, 1); continue; }
+      var k = Math.max(s.min, Math.min(s.max, _sv.setFromMatrixPosition(s.sp.matrixWorld).distanceTo(camera.position) / s.ref));
+      s.sp.scale.set(s.w * k, s.h * k, 1);
+    }
+  }
+  function refreshLineSign(lm) {
+    var ls = lineStatus(lm.bay.no), lv = ls.level, key = lv + (ls.oee != null ? ls.oee : ''); if (!lm.sign || lm.signLv === key) return;
+    var ns = makeSignSprite(ls.oee != null ? lm.bay.no.replace(/^AS-/, '') + ' · ' + Math.round(ls.oee) + '%' : lm.bay.no, SIGN_BG[lv], lv === 'none' ? '#475569' : '#ffffff', SIGN_BD[lv], 220, 60, 3.3);
+    if (lm.sign.material.map) lm.sign.material.map.dispose();
+    lm.sign.material.map = ns.material.map; lm.sign.material.needsUpdate = true; ns.material.dispose(); lm.signLv = key;
+    /* no data = a small quiet sign and no empty screen, so lines with news stand out (the panel still opens on a click) */
+    var rec = signs.filter(function (s) { return s.sp === lm.sign; })[0], none = lv === 'none';
+    if (rec) { if (!lm.signW) { lm.signW = rec.w; lm.signH = rec.h; } rec.w = lm.signW * (none ? 0.76 : 1); rec.h = lm.signH * (none ? 0.76 : 1); }
+    if (lm.scr) lm.scr.visible = !none;
+  }
+  function refreshMachineMiniScreen(lm) {
+    refreshLineSign(lm);
+    if (!lm.scrCtx || !lm.scrTex) return;
+    var c = lm.scrCtx, bay = lm.bay, st = lineStatus(bay.no), ic = st.ic, FONT = '"Segoe UI","Leelawadee UI",sans-serif';
+    var isRed = st.level === 'red', isAmb = st.level === 'amber', isNone = st.level === 'none';
+    c.fillStyle = isRed ? '#450a0a' : isAmb ? '#451a03' : isNone ? '#1e293b' : '#052e16'; c.fillRect(0, 0, 256, 128);
+    c.fillStyle = isNone ? '#475569' : LV[st.level].col; c.fillRect(0, 0, 256, 36);
+    c.font = '800 22px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(bay.no + ' ' + LV[st.level].ico, 128, 18);
+    if (ic && ic.latest && st.fresh) {
+      c.font = '800 21px ' + FONT; c.fillStyle = isRed ? '#fca5a5' : isAmb ? '#fde68a' : '#86efac'; c.fillText('OEE ' + (ic.latest.oee != null ? ic.latest.oee + '%' : '-'), 128, 66);
+      c.font = '700 18px ' + FONT; c.fillStyle = '#fda4af'; c.fillText('NG ' + (ic.latest.pctNg != null ? ic.latest.pctNg + '%' : '-') + (ic.openIssues.length ? (' · ' + ic.openIssues.length + ' ค้าง') : ''), 128, 102);
+    } else if (st.reasons && st.reasons.length) {
+      c.font = '700 15px ' + FONT; c.fillStyle = isRed ? '#fecaca' : '#fde68a'; c.fillText(st.reasons[0].replace(/^[^\s]+\s/, '').slice(0, 22), 128, 70);
+      c.font = '700 15px ' + FONT; c.fillStyle = '#ffffff'; c.fillText(isRed ? 'ALERT · คลิกดู' : 'เฝ้าระวัง · คลิกดู', 128, 102);
+    } else {
+      c.font = '700 17px ' + FONT; c.fillStyle = '#e2e8f0'; c.fillText(bay.name.slice(0, 18), 128, 66);
+      c.font = '700 16px ' + FONT; c.fillStyle = '#cbd5e1'; c.fillText(LV.none.txt, 128, 100);
+    }
+    lm.scrTex.needsUpdate = true;
+  }
+
+  function refreshDeskScreenTexture(deskKey) {
+    var dm = deskMeshes[deskKey]; if (!dm) return;
+    var c = dm.screenCtx, Wc = 512, Hc = 300, FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    var sd = sharedDesks[deskKey] || null, owner = dm.owner || { nick: deskKey, color: '#4f46e5' };
+    function paintHeader(subTxt) {
+      c.fillStyle = '#0f172a'; c.fillRect(0, 0, Wc, 48);
+      c.fillStyle = owner.color || '#38bdf8'; c.fillRect(0, 45, Wc, 4);
+      c.font = '800 20px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText('🖥️ ' + owner.nick + ' · Screen', 16, 24);
+      c.font = '700 14px ' + FONT; c.fillStyle = '#bae6fd'; c.textAlign = 'right'; c.fillText(subTxt, Wc - 16, 24);
+    }
+    if (sd && hasValidDeskImg(sd.img)) {
+      var imgRef = sd.img;
+      loadDeskImgUrl(imgRef, function (srcUrl) {
+        if (!srcUrl || (sharedDesks[deskKey] && sharedDesks[deskKey].img !== imgRef)) return;
+        var im = new Image();
+        im.onload = function () {
+          c.fillStyle = '#0f172a'; c.fillRect(0, 0, Wc, Hc);
+          var scale = Math.min(Wc / im.width, (Hc - 52) / im.height), dw = im.width * scale, dh = im.height * scale;
+          c.drawImage(im, (Wc - dw) / 2, 50 + ((Hc - 52) - dh) / 2, dw, dh);
+          paintHeader(sd.title ? ('📷 ' + sd.title.slice(0, 18)) : '📷 แชร์รูปภาพ');
+          if (sd.url) { c.fillStyle = 'rgba(15,23,42,0.84)'; rr2d(c, 12, Hc - 40, Wc - 24, 30, 8); c.fill(); c.font = '700 14px ' + FONT; c.fillStyle = '#38bdf8'; c.textAlign = 'left'; c.fillText('🔗 มีเอกสารแนบ · คลิกหรือกด Space เพื่อเปิด', 22, Hc - 24); }
+          dm.screenTex.needsUpdate = true;
+        };
+        im.src = srcUrl;
+      });
+      return;
+    }
+    var grad = c.createLinearGradient(0, 0, Wc, Hc); grad.addColorStop(0, '#0f172a'); grad.addColorStop(1, '#1e293b');
+    c.fillStyle = grad; c.fillRect(0, 0, Wc, Hc);
+    if (sd && (sd.title || sd.url)) {
+      paintHeader('📄 แชร์เอกสาร');
+      c.fillStyle = 'rgba(56,189,248,0.14)'; rr2d(c, 22, 72, Wc - 44, 168, 16); c.fill();
+      c.strokeStyle = '#38bdf8'; c.lineWidth = 3; c.stroke();
+      c.font = '800 24px ' + FONT; c.fillStyle = '#f8fafc'; c.textAlign = 'center';
+      var ttl = sd.title || 'เอกสารที่แชร์'; c.fillText(ttl.length > 26 ? (ttl.slice(0, 25) + '…') : ttl, Wc / 2, 134);
+      c.font = '600 15px ' + FONT; c.fillStyle = '#93c5fd'; c.fillText('🔗 ' + (sd.url ? sd.url.replace(/^https?:\/\//i, '').slice(0, 42) : 'เอกสารทีม QE'), Wc / 2, 178);
+      c.font = '700 15px ' + FONT; c.fillStyle = '#86efac'; c.fillText('คลิกจอคอม หรือกด Space เพื่อเปิด / อัปเดตเอกสาร', Wc / 2, 268);
+    } else {
+      paintHeader('พร้อมแชร์');
+      c.fillStyle = 'rgba(99,102,241,0.18)'; rr2d(c, 24, 72, 215, 118, 12); c.fill();
+      c.fillStyle = 'rgba(16,185,129,0.16)'; rr2d(c, 254, 72, 234, 118, 12); c.fill();
+      c.fillStyle = '#38bdf8'; c.fillRect(42, 140, 26, 36); c.fillStyle = '#818cf8'; c.fillRect(82, 118, 26, 58); c.fillStyle = '#34d399'; c.fillRect(122, 100, 26, 76); c.fillStyle = '#fbbf24'; c.fillRect(162, 126, 26, 50);
+      c.font = '700 17px ' + FONT; c.fillStyle = '#e2e8f0'; c.textAlign = 'left'; c.fillText('QE Workspace', 272, 112);
+      c.font = '600 14px ' + FONT; c.fillStyle = '#94a3b8'; c.fillText('คลิกจอคอมหรือกด Space', 272, 142); c.fillText('เพื่อแชร์รูป / ลิงก์เอกสาร', 272, 166);
+      c.fillStyle = 'rgba(255,255,255,0.08)'; rr2d(c, 24, 210, Wc - 48, 62, 12); c.fill();
+      c.font = '700 16px ' + FONT; c.fillStyle = '#bae6fd'; c.textAlign = 'center'; c.fillText('📷 อัปโหลดรูปภาพ · 📄 แนบลิงก์เอกสาร', Wc / 2, 242);
+    }
+    dm.screenTex.needsUpdate = true;
+  }
+
+  /* A sign opens the thing it names (before, the click went through to whatever stood behind it) */
+  function tapSign(sp, kind, ref) { sp.userData = { voKind: kind, voRef: ref }; interactables.push(sp); }
+  function registerSeat(mesh, seatInfo) { mesh.userData = { voKind: 'seat', voRef: seatInfo }; interactables.push(mesh); }
+
+  /* Detailed Ergonomic Swivel Chair Builder (5-star chrome base + contoured seat + backrest + armrests!) */
+  function buildSwivelChair(parent, x, z, rotY, accentCol, isExec, seatInfo) {
+    var cg = new T.Group(); cg.position.set(x, 0, z); cg.rotation.y = rotY; parent.add(cg);
+    var chrome = new T.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.82, roughness: 0.2, envMapIntensity: 0.85 });
+    var fabric = new T.MeshStandardMaterial({ color: isExec ? '#1e293b' : (accentCol || '#334155'), roughness: 0.62, envMapIntensity: 0.25 });
+    var darkM  = new T.MeshStandardMaterial({ color: '#0f172a', roughness: 0.45, envMapIntensity: 0.3 });
+    /* 5-star caster base + pneumatic stem */
+    var stem = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 0.55, 10), chrome); stem.position.y = 0.34; cg.add(stem);
+    for (var s = 0; s < 5; s++) {
+      var a = (s / 5) * Math.PI * 2;
+      var leg = new T.Mesh(new T.BoxGeometry(0.08, 0.06, 0.52), chrome);
+      leg.position.set(Math.sin(a) * 0.24, 0.1, Math.cos(a) * 0.24); leg.rotation.y = a; cg.add(leg);
+    }
+    var sw = isExec ? 1.24 : 1.02;
+    var seat = new T.Mesh(new T.BoxGeometry(sw, 0.16, sw * 0.94), fabric); seat.position.y = 0.65; seat.castShadow = true; cg.add(seat);
+    var back = new T.Mesh(new T.BoxGeometry(sw * 0.95, isExec ? 1.48 : 1.12, 0.14), fabric); back.position.set(0, isExec ? 1.42 : 1.22, sw * 0.46); back.rotation.x = 0.08; back.castShadow = true; cg.add(back);
+    if (isExec) {
+      var hrest = new T.Mesh(new T.BoxGeometry(0.76, 0.32, 0.16), darkM); hrest.position.set(0, 2.26, sw * 0.5); cg.add(hrest);
+    }
+    [-sw * 0.52, sw * 0.52].forEach(function (ax) {
+      var arm = new T.Mesh(new T.BoxGeometry(0.1, 0.08, 0.65), darkM); arm.position.set(ax, 1.02, 0.04); cg.add(arm);
+      var post = new T.Mesh(new T.BoxGeometry(0.08, 0.36, 0.08), chrome); post.position.set(ax, 0.84, 0.12); cg.add(post);
+    });
+    if (seatInfo) { registerSeat(seat, seatInfo); registerSeat(back, seatInfo); }
+    return cg;
+  }
+
+  /* Lush Layered Anime Foliage Tree Builder */
+  function buildAnimeTree(parent, x, z, scale) {
+    var tg = new T.Group(); tg.position.set(x, 0.2, z); if (scale) tg.scale.setScalar(scale); parent.add(tg);
+    addContactAO(tg, 0, 0.02, 0, 4.2, 4.2, 0.65);
+    var toonG = getToonGradTex();
+    var trunk = new T.Mesh(new T.CylinderGeometry(0.2, 0.36, 2.35, 12), new T.MeshToonMaterial({ color: '#7c4a2a', gradientMap: toonG }));
+    trunk.position.y = 1.18; trunk.castShadow = true; tg.add(trunk);
+    var crown = new T.Group(); crown.position.y = 2.35; tg.add(crown);
+    var cols = ['#15803d', '#16a34a', '#22c55e', '#4ade80'];
+    [[0, 0.82, 0, 1.48, 0], [0.88, 0.48, 0.36, 1.08, 1], [-0.78, 0.56, -0.32, 1.12, 1], [0.28, 1.58, -0.22, 0.96, 2], [-0.36, 1.38, 0.56, 0.84, 3]].forEach(function (b) {
+      var sp = new T.Mesh(new T.SphereGeometry(b[3], 16, 14), new T.MeshToonMaterial({ color: cols[b[4]], gradientMap: toonG }));
+      sp.position.set(b[0], b[1], b[2]); sp.castShadow = true; crown.add(sp);
+    });
+    windTrees.push({ crown: crown, phase: x * 0.2 + z * 0.15 });
+    return tg;
+  }
+
+  /* ---------- Build Vibrant AAA Anime-Game 3D Architectural Campus ---------- */
+  function build3DCampus(canvas) {
+    T = W.THREE; if (!T) return false;
+    colliders = []; _v3Tmp = new T.Vector3();
+    renderer = new T.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(perfMode === 'eco' ? 1 : Math.min(2.0, W.devicePixelRatio || 1));
+    renderer.shadowMap.enabled = (perfMode !== 'eco');
+    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.outputEncoding = T.sRGBEncoding;
+    renderer.toneMapping = T.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.96;
+    maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 8);
+
+    scene = new T.Scene();
+    scene.fog = new T.Fog('#bae6fd', 210, 420);
+    var envTex = buildEnvReflectionMap();
+    if (envTex) scene.environment = envTex;
+
+    camera = new T.PerspectiveCamera(42, 16 / 9, 0.25, 480);
+    raycaster = new T.Raycaster();
+    floorPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
+
+    buildAnimeSkyDome();
+
+    /* Crisp Balanced AAA Anime-Game 3-Point Lighting (rich contrast, deep shadows, vivid colors!) */
+    hemiLight = new T.HemisphereLight(0xdbe9fb, 0xa58f76, 0.5); scene.add(hemiLight);
+    sunLight = new T.DirectionalLight(0xfff1d0, 1.04);
+    sunLight.position.set(48, 76, 44); sunLight.castShadow = true;
+    sunLight.shadow.mapSize.width = 2048; sunLight.shadow.mapSize.height = 2048;
+    sunLight.shadow.camera.left = -68; sunLight.shadow.camera.right = 68;
+    sunLight.shadow.camera.top = 48; sunLight.shadow.camera.bottom = -48;
+    sunLight.shadow.near = 10; sunLight.shadow.far = 200; sunLight.shadow.bias = -0.00025; sunLight.shadow.normalBias = 0.04;
+    scene.add(sunLight);
+    fillLight = new T.DirectionalLight(0xb6c8f2, 0.2); fillLight.position.set(-48, 36, -34); scene.add(fillLight);
+
+    indoorLights = [];
+    [[-30, 8, -18, 0x38bdf8, 42], [23, 7, 19, 0x22d3ee, 32], [46, 7, 19, 0xfbbf24, 34]].forEach(function (pl) {
+      var l = new T.PointLight(pl[3], 0.12, pl[4]); l.position.set(pl[0], pl[1], pl[2]); scene.add(l); indoorLights.push(l);
+    });
+
+    /* Sunlit Floating Golden Bokeh Motes */
+    var mCount = 65, mPos = new Float32Array(mCount * 3);
+    for (var mi = 0; mi < mCount; mi++) { mPos[mi * 3] = (Math.random() - 0.5) * 112; mPos[mi * 3 + 1] = 1.5 + Math.random() * 14; mPos[mi * 3 + 2] = (Math.random() - 0.5) * 68; }
+    var mGeo = new T.BufferGeometry(); mGeo.setAttribute('position', new T.BufferAttribute(mPos, 3));
+    sunMotes = new T.Points(mGeo, new T.PointsMaterial({ color: '#fff3c4', map: getDotTex(), size: 0.42, transparent: true, opacity: 0.65, depthWrite: false, toneMapped: false }));
+    scene.add(sunMotes);
+
+    var bumpTex = makeNoiseBumpTex(40);
+    /* Plain warm sand deck */
+    var groundTex = makeSoftFloorTex('#e6d2b0', 'rgba(140,116,88,0.10)', 11, 7);
+    var ground = new T.Mesh(new T.BoxGeometry(128, 1.0, 82), new T.MeshStandardMaterial({ map: groundTex, roughness: 0.78, metalness: 0, envMapIntensity: 0.28 }));
+    ground.position.set(0, -0.5, 0); ground.receiveShadow = true; scene.add(ground);
+    var rim = new T.Mesh(new T.BoxGeometry(129.4, 0.42, 83.4), new T.MeshStandardMaterial({ color: '#8c7a66', roughness: 0.6, metalness: 0.05, envMapIntensity: 0.25 }));
+    rim.position.set(0, -0.95, 0); scene.add(rim);
+
+    function addBox(w, h, d, col, x, y, z, opts) {
+      var o = Object.assign({ color: col, roughness: 0.45, metalness: 0.06, envMapIntensity: 0.28 }, opts || {}), m = new T.Mesh(softBox(w, h, d, o), new T.MeshStandardMaterial(o));
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; return m;
+    }
+    function addPlanter(parent, x, z, w, d) {
+      addContactAO(parent, x, 0.22, z, w + 1.2, d + 1.2, 0.55);
+      parent.add(addBox(w, 0.85, d, '#efe5d6', x, 0.52, z, { roughness: 0.5 }));
+      parent.add(addBox(w - 0.22, 0.14, d - 0.22, '#5c3a21', x, 0.92, z));
+      var n = Math.max(2, Math.round(w * 0.95));
+      for (var i = 0; i < n; i++) {
+        var bx = x - w / 2 + (w / (n + 1)) * (i + 1);
+        var bush = new T.Mesh(new T.SphereGeometry(0.62 + (i % 2) * 0.18, 16, 14), new T.MeshStandardMaterial({ color: i % 3 === 0 ? '#15803d' : (i % 3 === 1 ? '#16a34a' : '#22c55e'), roughness: 0.65, envMapIntensity: 0.22 }));
+        bush.position.set(bx, 1.38, z); bush.castShadow = true; parent.add(bush);
+      }
+    }
+
+    var archGlass = new T.MeshPhysicalMaterial({ color: '#cdeaf4', transparent: true, opacity: 0.18, roughness: 0.08, metalness: 0.05, reflectivity: 0.9, envMapIntensity: 0.8 });
+    var chromeMat = new T.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.82, roughness: 0.18, envMapIntensity: 0.9 });
+    var frameDark = new T.MeshStandardMaterial({ color: '#86694f', metalness: 0.04, roughness: 0.6, envMapIntensity: 0.25 }); /* warm timber */
+
+    /* Sleek Architectural Glass Partition with Wide Walk-Through Open Portal (zero awkward detours!) */
+    function buildPortalWall(parent, cx, cz, totalLen, h, rotY, openW, accentCol, baseH) {
+      var wg = new T.Group(); wg.position.set(cx, 0.22, cz); wg.rotation.y = rotY || 0; parent.add(wg);
+      var segLen = Math.max(1.0, (totalLen - openW) / 2);
+      var bH = baseH || 1.05, gH = Math.max(1.2, h - bH - 0.24);
+      [-1, 1].forEach(function (side) {
+        var sx = side * (openW / 2 + segLen / 2);
+        var kick = new T.Mesh(new T.BoxGeometry(segLen, bH, 0.26), new T.MeshStandardMaterial({ color: '#efe5d6', roughness: 0.5, envMapIntensity: 0.22 }));
+        kick.position.set(sx, bH / 2, 0); kick.castShadow = true; kick.receiveShadow = true; wg.add(kick);
+        var gls = new T.Mesh(new T.BoxGeometry(segLen, gH, 0.12), archGlass);
+        gls.position.set(sx, bH + gH / 2, 0); wg.add(gls);
+        var topB = new T.Mesh(new T.BoxGeometry(segLen + 0.16, 0.22, 0.28), frameDark);
+        topB.position.set(sx, h - 0.11, 0); wg.add(topB);
+        var pillar = new T.Mesh(new T.BoxGeometry(0.32, h + 0.15, 0.36), frameDark);
+        pillar.position.set(side * (openW / 2), h / 2, 0); pillar.castShadow = true; wg.add(pillar);
+        var endP = new T.Mesh(new T.BoxGeometry(0.28, h, 0.32), frameDark);
+        endP.position.set(side * (totalLen / 2), h / 2, 0); wg.add(endP);
+        /* Register exact AABB collider for solid wall wing (leaving openW doorway 100% open!) */
+        if (Math.abs(rotY || 0) > 0.5) addCollider(cx - 0.35, cx + 0.35, cz + sx - segLen / 2, cz + sx + segLen / 2);
+        else addCollider(cx + sx - segLen / 2, cx + sx + segLen / 2, cz - 0.35, cz + 0.35);
+      });
+      var hl = totalLen / 2 + 0.2, rv = Math.abs(rotY || 0) > 0.5; /* top rail */
+      OCC.push({ x1: cx - (rv ? 0.25 : hl), x2: cx + (rv ? 0.25 : hl), z1: cz - (rv ? hl : 0.25), z2: cz + (rv ? hl : 0.25), y0: h - 0.1, h: h + 0.6 });
+      /* Glowing Modern Architectural Portal Arch Header over the wide doorway */
+      var lintel = new T.Mesh(new T.BoxGeometry(openW + 0.5, 0.3, 0.42), frameDark);
+      lintel.position.set(0, h + 0.12, 0); lintel.castShadow = true; wg.add(lintel);
+      var led = new T.Mesh(new T.BoxGeometry(openW - 0.2, 0.1, 0.46), new T.MeshBasicMaterial({ color: accentCol || '#38bdf8', toneMapped: false }));
+      led.position.set(0, h - 0.04, 0); wg.add(led);
+      return wg;
+    }
+
+    /* Central Campus Architectural Promenade Walkway (connects all 5 zones seamlessly!) */
+    var promGroup = new T.Group(); scene.add(promGroup);
+    promGroup.add(addBox(112, 0.08, 5.4, '#d2b488', 0, 0.04, 1.0, { roughness: 0.6 }));
+    promGroup.add(addBox(110, 0.06, 0.14, '#fff4dc', 0, 0.09, -1.55, { emissive: '#e8d5ac', emissiveIntensity: 0.35 }));
+    promGroup.add(addBox(110, 0.06, 0.14, '#fff4dc', 0, 0.09, 3.55, { emissive: '#e8d5ac', emissiveIntensity: 0.35 }));
+    /* Cross-walk aisle between Office & Meeting Center */
+    promGroup.add(addBox(5.4, 0.08, 34, '#d2b488', -2.0, 0.04, -18, { roughness: 0.6 }));
+
+    /* ===== ZONE 1: ANIME ARCHITECTURAL QE ELECTRONICS OFFICE ===== */
+    var offGroup = new T.Group(); scene.add(offGroup);
+    addContactAO(offGroup, -30, 0.02, -18, 53, 35, 0.52);
+    var woodFloorTex = makeHerringboneWoodTex();
+    var offFloor = new T.Mesh(new T.BoxGeometry(50, 0.22, 32), new T.MeshStandardMaterial({ map: woodFloorTex, roughness: 0.6, metalness: 0, envMapIntensity: 0.26 }));
+    offFloor.position.set(-30, 0.11, -18); offFloor.receiveShadow = true; offGroup.add(offFloor);
+    /* Crisp Front Glass Partition with WIDE 12m Open Main Portal + East Partition with WIDE 10m Portal to Meeting Rooms! */
+    buildPortalWall(offGroup, -30, -2.05, 50, 4.6, 0, 12.0, '#6366f1', 0.95);
+    buildPortalWall(offGroup, -5.05, -18, 31.6, 4.6, Math.PI / 2, 10.5, '#38bdf8', 0.95);
+    /* Subtle Low Acoustic Wood-Slat Desk Bay Dividers (between single-row desks!) */
+    [-39.6, -28.4, -17.6].forEach(function (dx) {
+      offGroup.add(addBox(0.18, 1.55, 3.6, '#8b5229', dx, 1.0, -22.2, { roughness: 0.45 }));
+      var gTop = new T.Mesh(new T.BoxGeometry(0.1, 0.72, 3.5), archGlass); gTop.position.set(dx, 2.12, -22.2); offGroup.add(gTop);
+    });
+    offGroup.add(addBox(50, 8.6, 0.55, '#efe5d6', -30, 4.3, -33.8, { roughness: 0.6 }));
+    addCollider(-55.2, -4.8, -34.4, -33.2, 8.8);
+    addCollider(-55.5, -54.4, -34.0, -2.0);
+    addCollider(HOLO_POS.x - 2.4, HOLO_POS.x + 2.4, HOLO_POS.z - 2.4, HOLO_POS.z + 2.4);
+    addCollider(-43.0, -38.0, -9.8, -7.8);
+    addCollider(-20.0, -15.0, -9.8, -7.8);
+    var slatWall = new T.Mesh(new T.PlaneGeometry(34, 7.6), new T.MeshStandardMaterial({ map: makeWoodSlatsTex(), bumpMap: bumpTex, bumpScale: 0.03, roughness: 0.52, envMapIntensity: 0.24 }));
+    slatWall.position.set(-30, 4.4, -33.48); offGroup.add(slatWall);
+    offGroup.add(addBox(50, 0.2, 0.65, '#0ea5e9', -30, 8.65, -33.7, { emissive: '#0284c7', emissiveIntensity: 0.65 }));
+    var sideW1 = new T.Mesh(new T.BoxGeometry(0.2, 8.2, 31.6), archGlass); sideW1.position.set(-54.9, 4.1, -18); offGroup.add(sideW1);
+    for (var mIdx = 0; mIdx < 6; mIdx++) { var mul = new T.Mesh(new T.BoxGeometry(0.24, 8.4, 0.24), chromeMat); mul.position.set(-54.9, 4.2, -33 + mIdx * 6.0); offGroup.add(mul); }
+    addPlanter(offGroup, -50.5, -32.2, 5.8, 1.4); addPlanter(offGroup, -9.5, -32.2, 5.8, 1.4);
+    addPlanter(offGroup, -49.5, -3.5, 4.8, 1.2); addPlanter(offGroup, -10.5, -3.5, 4.8, 1.2);
+
+    /* GIANT SHARED TEAM WALL TV */
+    offGroup.add(addBox(16.4, 6.3, 0.42, '#0f172a', TV_POS.x, TV_POS.y, TV_POS.z, { metalness: 0.4, roughness: 0.3, vr: 0.32 }));
+    offGroup.add(addBox(16.6, 0.14, 0.48, '#38bdf8', TV_POS.x, TV_POS.y - 3.22, TV_POS.z, { emissive: '#0ea5e9', emissiveIntensity: 0.8 }));
+    var tvCv = D.createElement('canvas'); tvCv.width = 1280; tvCv.height = 448;
+    wallTvCtx = tvCv.getContext('2d'); wallTvTex = mkTex(tvCv, 0, 0, true);
+    wallTvMesh = new T.Mesh(new T.PlaneGeometry(15.6, 5.55), new T.MeshBasicMaterial({ map: wallTvTex, toneMapped: false }));
+    wallTvMesh.position.set(TV_POS.x, TV_POS.y, TV_POS.z + 0.24); wallTvMesh.userData = { voKind: 'tv' };
+    offGroup.add(wallTvMesh); interactables.push(wallTvMesh);
+
+    /* 3D STICKY NOTES CORKBOARD WALL (East of Wall TV — Live Synced Team Notes!) */
+    offGroup.add(addBox(6.8, 4.4, 0.22, '#9a6b45', NOTES_POS.x, NOTES_POS.y, NOTES_POS.z, { roughness: 0.6, vr: 0.24 }));
+    var sbCv = D.createElement('canvas'); sbCv.width = 768; sbCv.height = 512;
+    stickyBoardCtx = sbCv.getContext('2d'); stickyBoardTex = mkTex(sbCv, 0, 0, true);
+    stickyBoardMesh = new T.Mesh(new T.PlaneGeometry(6.3, 3.95), new T.MeshBasicMaterial({ map: stickyBoardTex, toneMapped: false }));
+    stickyBoardMesh.position.set(NOTES_POS.x, NOTES_POS.y, NOTES_POS.z + 0.14);
+    stickyBoardMesh.userData = { voKind: 'notes' };
+    offGroup.add(stickyBoardMesh); interactables.push(stickyBoardMesh);
+    var nLbl = makeSignSprite('📝 บอร์ดโน้ตทีม (คลิกแปะ)', 'rgba(120,53,15,0.92)', '#fef3c7', '#f59e0b', 420, 64, 5.4);
+    tapSign(nLbl, 'notes');
+    nLbl.position.set(NOTES_POS.x, NOTES_POS.y + 2.8, NOTES_POS.z + 0.2); offGroup.add(nLbl);
+
+    /* 3D ZERO-DELAY & WORLD-CLASS OEE TROPHY SHOWCASE (West of Wall TV!) */
+    var trG = new T.Group(); trG.position.set(TROPHY_POS.x, TROPHY_POS.y, TROPHY_POS.z); offGroup.add(trG);
+    addCollider(TROPHY_POS.x - 1.9, TROPHY_POS.x + 1.9, TROPHY_POS.z - 0.9, TROPHY_POS.z + 0.9);
+    var trCab = addBox(3.4, 1.45, 1.25, '#1e293b', 0, 0.72, 0, { roughness: 0.35, metalness: 0.25 }); trCab.userData = { voKind: 'trophy' }; trG.add(trCab);
+    trG.add(addBox(3.52, 0.1, 1.34, '#f59e0b', 0, 1.48, 0, { metalness: 0.6, roughness: 0.25, emissive: '#b45309', emissiveIntensity: 0.35 }));
+    var trGlass = new T.Mesh(new T.BoxGeometry(3.2, 1.85, 1.08), archGlass); trGlass.position.set(0, 2.46, 0); trGlass.userData = { voKind: 'trophy' }; trG.add(trGlass);
+    trG.add(addBox(3.32, 0.12, 1.18, '#0f172a', 0, 3.42, 0));
+    function buildCup(cx, cupCol) {
+      var cg = new T.Group(); cg.position.set(cx, 1.54, 0); trG.add(cg);
+      var cMat = new T.MeshStandardMaterial({ color: cupCol, metalness: 0.78, roughness: 0.18, emissive: cupCol, emissiveIntensity: 0.32 });
+      cg.add(addBox(0.54, 0.16, 0.54, '#0f172a', 0, 0.08, 0));
+      var stem = new T.Mesh(new T.CylinderGeometry(0.08, 0.14, 0.42, 12), cMat); stem.position.y = 0.36; cg.add(stem);
+      var bowl = new T.Mesh(new T.CylinderGeometry(0.32, 0.16, 0.54, 16), cMat); bowl.position.y = 0.82; cg.add(bowl);
+      var halo = new T.Mesh(new T.OctahedronGeometry(0.16, 0), new T.MeshBasicMaterial({ color: '#fde047', toneMapped: false })); halo.position.y = 1.32; cg.add(halo);
+      return { group: cg, mat: cMat, halo: halo };
+    }
+    var cup1 = buildCup(-0.78, '#facc15'), cup2 = buildCup(0.78, '#10b981');
+    trophyMeshes = { delayCup: cup1, oeeCup: cup2 };
+    var tLbl = makeSignSprite('🏆 รางวัลทีม QE · คลิกฉลอง', 'rgba(15,23,42,0.92)', '#fde047', '#f59e0b', 430, 64, 5.2);
+    tapSign(tLbl, 'trophy');
+    tLbl.position.set(0, 4.15, 0.2); trG.add(tLbl);
+    interactables.push(trCab, trGlass);
+
+    var s1 = makeSignSprite('💻 QE Electronics Office · โซนโต๊ะทำงานทีม QE', 'rgba(15,23,42,0.92)', '#ffffff', '#6366f1', 780, 88, 15.8);
+    s1.position.set(-30, 10.4, -33.4); offGroup.add(s1);
+
+    /* Luminous Hologram Hub + Soft Radial Bloom Halo + Plush Slate-Indigo Lounge Rug & Sofas */
+    var rug = new T.Mesh(new T.CylinderGeometry(8.5, 8.5, 0.06, 40), new T.MeshStandardMaterial({ color: '#ecdcc8', roughness: 0.92, envMapIntensity: 0.15 }));
+    rug.position.set(-29, 0.24, -9.5); rug.receiveShadow = true; offGroup.add(rug);
+
+    holoGroup = new T.Group(); holoGroup.position.set(HOLO_POS.x, 0.26, HOLO_POS.z); scene.add(holoGroup);
+    var holoBloom = new T.Mesh(new T.PlaneGeometry(9.5, 9.5), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(56,189,248,0.55)', 'rgba(99,102,241,0.18)'), transparent: true, depthWrite: false, toneMapped: false }));
+    holoBloom.rotation.x = -Math.PI / 2; holoBloom.position.y = 0.03; holoGroup.add(holoBloom);
+    var hBase = new T.Mesh(new T.CylinderGeometry(2.15, 2.55, 0.76, 32), new T.MeshStandardMaterial({ color: '#1e293b', metalness: 0.35, roughness: 0.25, envMapIntensity: 0.5 }));
+    hBase.position.y = 0.38; hBase.castShadow = true; hBase.userData = { voKind: 'holo' }; holoGroup.add(hBase);
+    var hGlow = new T.Mesh(new T.CylinderGeometry(1.88, 1.88, 0.1, 32), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false })); hGlow.position.y = 0.8; holoGroup.add(hGlow);
+    var hRing1 = new T.Mesh(new T.TorusGeometry(1.72, 0.08, 14, 42), new T.MeshBasicMaterial({ color: '#38bdf8', toneMapped: false })); hRing1.rotation.x = Math.PI / 2; hRing1.position.y = 1.65; hRing1.name = 'r1'; holoGroup.add(hRing1);
+    var hRing2 = new T.Mesh(new T.TorusGeometry(1.18, 0.06, 14, 36), new T.MeshBasicMaterial({ color: '#818cf8', toneMapped: false })); hRing2.rotation.x = Math.PI / 2.4; hRing2.position.y = 2.35; hRing2.name = 'r2'; holoGroup.add(hRing2);
+    var hCore = new T.Mesh(new T.OctahedronGeometry(0.56, 0), new T.MeshBasicMaterial({ color: '#38bdf8', wireframe: true, toneMapped: false })); hCore.position.y = 2.15; hCore.name = 'core'; hCore.userData = { voKind: 'holo' }; holoGroup.add(hCore);
+    var hLbl = makeSignSprite('📊 Dashboard (กด Space)', 'rgba(15,23,42,0.94)', '#7dd3fc', '#38bdf8', 420, 72, 5.4); hLbl.position.set(0, 3.65, 0); holoGroup.add(hLbl);
+    tapSign(hLbl, 'holo');
+    interactables.push(hBase, hCore);
+
+    [[-40.5, -8.8, 0.36], [-17.5, -8.8, -0.36]].forEach(function (sf, si) {
+      var sg = new T.Group(); sg.position.set(sf[0], 0.22, sf[1]); sg.rotation.y = sf[2]; offGroup.add(sg);
+      addContactAO(sg, 0, 0.02, 0, 5.6, 2.4, 0.6);
+      var sSeat = addBox(4.8, 0.56, 1.62, '#7f9d94', 0, 0.36, 0, { roughness: 0.85 }); sg.add(sSeat);
+      sg.add(addBox(4.8, 0.96, 0.38, '#6a8a81', 0, 0.86, 0.65, { roughness: 0.85, rr: 0.16 }));
+      sg.add(addBox(0.36, 0.78, 1.62, '#6a8a81', -2.25, 0.62, 0, { roughness: 0.85, rr: 0.16 })); sg.add(addBox(0.36, 0.78, 1.62, '#6a8a81', 2.25, 0.62, 0, { roughness: 0.85, rr: 0.16 }));
+      var p1 = addBox(0.65, 0.55, 0.25, si === 0 ? '#6366f1' : '#0ea5e9', -1.5, 0.88, 0.35); p1.rotation.z = 0.14; sg.add(p1);
+      var p2 = addBox(0.65, 0.55, 0.25, '#f4e6cb', 1.5, 0.88, 0.35); p2.rotation.z = -0.14; sg.add(p2);
+      registerSeat(sSeat, { x: sf[0], z: sf[1], yaw: sf[2] + Math.PI, label: '🛋️ โซฟาเลานจ์ Office' });
+      var cTbl = addBox(2.3, 0.08, 1.15, '#7dd3fc', 0, 0.62, -1.75, { transparent: true, opacity: 0.55, roughness: 0.08, envMapIntensity: 0.9 }); sg.add(cTbl);
+      sg.add(addBox(1.8, 0.56, 0.75, '#8b5229', 0, 0.3, -1.75));
+    });
+
+    /* ===== ZONE 2: 15 LUXURY GLASS MEETING ROOMS ===== */
+    var mtgGroup = new T.Group(); scene.add(mtgGroup);
+    addContactAO(mtgGroup, 28, 0.02, -18, 56, 35, 0.48);
+    var mtgFloor = new T.Mesh(new T.BoxGeometry(54, 0.22, 32), new T.MeshStandardMaterial({ map: makeSoftFloorTex('#ecdfe2', 'rgba(120,96,140,0.10)', 5, 3), roughness: 0.75, envMapIntensity: 0.24 }));
+    mtgFloor.position.set(28, 0.11, -18); mtgFloor.receiveShadow = true; mtgGroup.add(mtgFloor);
+    /* Meeting Wing Glass Entry Partitions with Wide Portals (West from Office + Front South Promenade!) */
+    buildPortalWall(mtgGroup, 1.05, -18, 31.6, 4.5, Math.PI / 2, 11.0, '#a78bfa', 0.9);
+    buildPortalWall(mtgGroup, 28, -2.05, 54, 4.5, 0, 18.0, '#a78bfa', 0.9);
+    var s2 = makeSignSprite('🗓️ ห้องประชุม (Siam Aisin) · 16 ห้องกระจก', 'rgba(49,46,129,0.92)', '#ffffff', '#a78bfa', 760, 88, 15.8);
+    s2.position.set(28, 8.8, -33.5); mtgGroup.add(s2);
+
+    var frostedBandMat = new T.MeshPhysicalMaterial({ color: '#e0e7ff', transparent: true, opacity: 0.42, roughness: 0.42, envMapIntensity: 0.5 });
+    ROOMS.forEach(function (r) {
+      var rg = new T.Group(); rg.position.set(r.cx, 0.22, r.cz); mtgGroup.add(rg);
+      var hw = r.w / 2, hd = r.d / 2, wh = 4.3;
+      OCC.push({ x1: r.cx - hw, x2: r.cx + hw, z1: r.cz - hd - 0.15, z2: r.cz - hd + 0.2, h: 4.6 }); /* back wall with the screen */
+      rg.add(addBox(r.w, wh, 0.22, '#efe7dc', 0, wh / 2, -hd, { roughness: 0.6 }));
+      var gL = new T.Mesh(new T.BoxGeometry(0.12, wh, r.d), archGlass); gL.position.set(-hw, wh / 2, 0); rg.add(gL);
+      var gR = new T.Mesh(new T.BoxGeometry(0.12, wh, r.d), archGlass); gR.position.set(hw, wh / 2, 0); rg.add(gR);
+      var fbL = new T.Mesh(new T.BoxGeometry(0.14, 0.75, r.d - 0.3), frostedBandMat); fbL.position.set(-hw, 1.7, 0); rg.add(fbL);
+      var fbR = new T.Mesh(new T.BoxGeometry(0.14, 0.75, r.d - 0.3), frostedBandMat); fbR.position.set(hw, 1.7, 0); rg.add(fbR);
+      rg.add(addBox(r.w, 0.22, 0.22, '#7c3aed', 0, wh, hd));
+      var pPot = new T.Mesh(new T.CylinderGeometry(0.32, 0.24, 0.58, 12), new T.MeshStandardMaterial({ color: '#b45309', roughness: 0.5, envMapIntensity: 0.25 })); pPot.position.set(-hw + 0.75, 0.29, -hd + 0.75); rg.add(pPot);
+      var pLf = new T.Mesh(new T.SphereGeometry(0.55, 14, 12), new T.MeshStandardMaterial({ color: '#16a34a', roughness: 0.68, envMapIntensity: 0.22 })); pLf.position.set(-hw + 0.75, 0.92, -hd + 0.75); rg.add(pLf);
+
+      var tw = Math.min(r.w * 0.56, 8.2), td = 2.2;
+      addContactAO(rg, 0, 0.02, 0.2, tw + 2.0, td + 2.2, 0.48);
+      var tbl = addBox(tw, 0.14, td, r.id === 'absz' ? '#b07846' : '#c9935b', 0, 1.05, 0.2, { roughness: 0.32 });
+      tbl.userData = { voKind: 'room', voRef: r }; rg.add(tbl); interactables.push(tbl);
+      rg.add(addBox(tw * 0.65, 0.95, 0.32, '#475569', 0, 0.5, 0.2, { metalness: 0.45 }));
+      var chairN = r.w > 12 ? 4 : 2;
+      for (var ci = 0; ci < chairN; ci++) {
+        var cx = -tw / 2 + (tw / (chairN + 1)) * (ci + 1);
+        buildSwivelChair(rg, cx, -1.48, Math.PI, '#475569', false, { x: r.cx + cx, z: r.cz - 1.48, yaw: 0, roomId: r.id, label: '🪑 เก้าอี้ ' + r.short });
+        buildSwivelChair(rg, cx, 1.88, 0, '#475569', false, { x: r.cx + cx, z: r.cz + 1.88, yaw: Math.PI, roomId: r.id, label: '🪑 เก้าอี้ ' + r.short });
+      }
+      var pCv = D.createElement('canvas'); pCv.width = 448; pCv.height = 224;
+      var pCtx = pCv.getContext('2d'), pTex = mkTex(pCv, 0, 0, true);
+      var pScr = new T.Mesh(new T.PlaneGeometry(Math.min(4.8, r.w * 0.66), 2.2), new T.MeshBasicMaterial({ map: pTex, toneMapped: false }));
+      pScr.position.set(0, 2.55, -hd + 0.16); pScr.userData = { voKind: 'room', voRef: r }; rg.add(pScr); interactables.push(pScr);
+
+      var bMat = new T.MeshBasicMaterial({ color: '#22c55e', toneMapped: false });
+      var bSph = new T.Mesh(new T.SphereGeometry(0.32, 14, 14), bMat); bSph.position.set(hw - 0.6, wh + 0.4, hd); rg.add(bSph);
+      var lbl = makeSignSprite(r.short, 'rgba(30,27,75,0.92)', '#ffffff', '#a78bfa', 320, 64, r.w > 12 ? 5.4 : 4.1);
+      tapSign(lbl, 'room', r);
+      lbl.position.set(0, wh + 1.05, hd); rg.add(lbl);
+      roomMeshes[r.id] = { screenCtx: pCtx, screenTex: pTex, beaconMat: bMat, lastHash: '' };
+    });
+
+    /* ===== ZONE 3: SMART-FACTORY GEMBA · 24 ABS LINES + %OEE/%NG BOARD ===== */
+    buildLineData();
+    var gemGroup = new T.Group(); scene.add(gemGroup);
+    addContactAO(gemGroup, -23, 0.02, 19.5, 66, 33, 0.48);
+    var gemTex = makeSoftFloorTex('#ead9b8', 'rgba(110,104,80,0.12)', 6, 3);
+    var gemFloor = new T.Mesh(new T.BoxGeometry(64, 0.22, 31), new T.MeshStandardMaterial({ map: gemTex, roughness: 0.75, metalness: 0, envMapIntensity: 0.26 }));
+    gemFloor.position.set(-23, 0.11, 19.5); gemFloor.receiveShadow = true; gemGroup.add(gemFloor);
+    /* Crisp Factory Safety-Glass Partitions with Wide 12m North Gate + 10m East Gate to QC ABS! */
+    buildPortalWall(gemGroup, -23, 4.1, 64, 4.4, 0, 13.0, '#22c55e', 1.1);
+    buildPortalWall(gemGroup, 8.95, 19.5, 30.8, 4.4, Math.PI / 2, 10.5, '#22c55e', 1.1);
+    gemGroup.add(addBox(64.2, 0.05, 0.32, '#c4b08e', -23, 0.24, 4.3, { roughness: 0.6 }));
+    gemGroup.add(addBox(64.2, 0.05, 0.32, '#c4b08e', -23, 0.24, 34.9, { roughness: 0.6 }));
+
+    /* Giant Gemba Initial Control %OEE & %NG Chart Wall */
+    gemGroup.add(addBox(16.4, 5.5, 0.42, '#0f172a', OEE_POS.x, OEE_POS.y, OEE_POS.z, { metalness: 0.4, vr: 0.32 }));
+    gemGroup.add(addBox(0.35, 4.6, 0.35, '#475569', OEE_POS.x - 6.8, 2.3, OEE_POS.z, { metalness: 0.6 }));
+    gemGroup.add(addBox(0.35, 4.6, 0.35, '#475569', OEE_POS.x + 6.8, 2.3, OEE_POS.z, { metalness: 0.6 }));
+    var oCv = D.createElement('canvas'); oCv.width = 1280; oCv.height = 400;
+    oeeBoardCtx = oCv.getContext('2d'); oeeBoardTex = mkTex(oCv, 0, 0, true);
+    oeeBoardMesh = new T.Mesh(new T.PlaneGeometry(15.6, 4.9), new T.MeshBasicMaterial({ map: oeeBoardTex, toneMapped: false }));
+    oeeBoardMesh.position.set(OEE_POS.x, OEE_POS.y, OEE_POS.z + 0.24); oeeBoardMesh.userData = { voKind: 'oee-board' }; gemGroup.add(oeeBoardMesh);
+    var oeeBack = new T.Mesh(new T.PlaneGeometry(15.6, 4.9), new T.MeshBasicMaterial({ map: oeeBoardTex, toneMapped: false }));
+    oeeBack.position.set(OEE_POS.x, OEE_POS.y, OEE_POS.z - 0.24); oeeBack.rotation.y = Math.PI; oeeBack.userData = { voKind: 'oee-board' }; gemGroup.add(oeeBack);
+    interactables.push(oeeBoardMesh, oeeBack);
+    OCC.push({ x1: OEE_POS.x - 8.2, x2: OEE_POS.x + 8.2, z1: OEE_POS.z - 0.3, z2: OEE_POS.z + 0.3, h: OEE_POS.y + 2.8 });
+
+    var s3 = makeSignSprite('🏭 Gemba · 24 ABS Production Lines · %OEE / %NG', 'rgba(6,78,59,0.94)', '#ffffff', '#4ade80', 800, 88, 17);
+    s3.position.set(-23, 8.8, 4.0); gemGroup.add(s3);
+
+    lineMeshes = [];
+    LINES.forEach(function (bay, idx) {
+      var lg = new T.Group(); lg.position.set(bay.cx, 0.22, bay.cz); gemGroup.add(lg);
+      addContactAO(lg, 0, 0.02, 0, 6.8, 3.6, 0.55);
+      var mt = machineType(bay), mk = MACHINE_TYPES[mt], cyl = function (rt, rb, h, col, x, y, z, o, seg) { var m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg || 18), new T.MeshStandardMaterial(Object.assign({ color: col, roughness: 0.35, metalness: 0.3 }, o || {}))); m.position.set(x, y, z); m.castShadow = true; lg.add(m); return m; };
+      var base = addBox(5.8, 1.35, 2.4, mk.body, 0, 0.68, 0, { roughness: 0.32, metalness: 0.22 });
+      base.userData = { voKind: 'line', voRef: bay }; lg.add(base); interactables.push(base);
+      addCollider(bay.cx - 2.95, bay.cx + 2.95, bay.cz - 1.25, bay.cz + 1.25, mt === 'service' ? 3.4 : mt === 'inject' ? 3.5 : 4.2);
+      var stripMat = new T.MeshStandardMaterial({ color: '#16a34a', emissive: '#15803d', emissiveIntensity: 0.45, roughness: 0.35 });
+      var stripM = new T.Mesh(slabGeo(5.98, 0.2, 2.56, 0.4, 0.04), stripMat); stripM.position.set(0, 0.1, 0); lg.add(stripM);
+      lg.add(addBox(5.5, 0.18, 0.9, '#59616e', 0, 1.44, 0.6));
+      var parts = [];
+      for (var pk = 0; pk < 3; pk++) {
+        var pg = mt === 'wire' ? new T.TorusGeometry(0.22, 0.075, 8, 18) : mt === 'hub' ? new T.CylinderGeometry(0.27, 0.27, 0.2, 18) : mt === 'inject' ? new T.SphereGeometry(0.2, 12, 10) : mt === 'direct' ? new T.CylinderGeometry(0.12, 0.17, 0.4, 14) : new T.BoxGeometry(0.42, 0.24, 0.36);
+        if (mt === 'wire') pg.rotateX(Math.PI / 2);
+        var pt = new T.Mesh(pg, new T.MeshStandardMaterial({ color: mk.acc, metalness: 0.45, roughness: 0.22, envMapIntensity: 0.5 }));
+        pt.position.set(-2.2 + pk * 2.0, 1.66, 0.6); lg.add(pt); parts.push(pt);
+      }
+      lg.add(addBox(0.1, 0.95, 1.6, mk.acc, -2.89, 0.72, 0, { roughness: 0.5 })); lg.add(addBox(0.1, 0.95, 1.6, mk.acc, 2.89, 0.72, 0, { roughness: 0.5 }));
+      if (mt !== 'service') { /* safety hood, lower for the press so its ram shows */
+        var hdH = mt === 'direct' ? 1.2 : 1.78, hood = new T.Mesh(slabGeo(2.7, hdH, 1.55, 0.26, 0.02), archGlass); hood.position.set(-0.8, 1.37 + hdH / 2, -0.2); lg.add(hood);
+        lg.add(addBox(2.8, 0.14, 1.65, '#b8ad9c', -0.8, 1.38 + hdH, -0.2, { roughness: 0.55, rr: 0.3 }));
+      }
+      if (mt === 'wire') [-0.55, 0.45].forEach(function (dz) { /* two cable reels on a stand */
+        [-0.17, 0.17].forEach(function (dx) { cyl(0.62, 0.62, 0.06, mk.acc, -2.5 + dx, 2.05, dz).rotation.z = Math.PI / 2; });
+        cyl(0.44, 0.44, 0.3, '#f8fafc', -2.5, 2.05, dz).rotation.z = Math.PI / 2; lg.add(addBox(0.12, 0.75, 0.12, '#475569', -2.5, 1.7, dz, { metalness: 0.5 }));
+      });
+      else if (mt === 'hub') { /* rotary table with hubs, on the machine roof */
+        cyl(1.0, 1.08, 0.16, mk.acc, -0.8, 3.3, -0.2, null, 28); cyl(0.16, 0.16, 0.46, '#475569', -0.8, 3.5, -0.2);
+        for (var hb = 0; hb < 6; hb++) cyl(0.2, 0.2, 0.22, '#f8fafc', -0.8 + Math.cos(hb * Math.PI / 3) * 0.7, 3.46, -0.2 + Math.sin(hb * Math.PI / 3) * 0.7);
+      } else if (mt === 'direct') { /* press frame with ram */
+        [-1.75, 0.15].forEach(function (dx) { lg.add(addBox(0.26, 2.3, 0.5, mk.acc, dx, 2.5, -0.75, { metalness: 0.35 })); });
+        lg.add(addBox(2.3, 0.5, 0.7, mk.acc, -0.8, 3.7, -0.7, { metalness: 0.35 })); cyl(0.26, 0.26, 0.8, '#cbd5e1', -0.8, 3.15, -0.7, { metalness: 0.7 }); 
+      } else if (mt === 'inject') { /* barrel and hopper */
+        cyl(0.34, 0.34, 2.3, '#cbd5e1', 1.5, 1.75, -0.75, { metalness: 0.65 }).rotation.z = Math.PI / 2;
+        [0.7, 1.4, 2.1].forEach(function (dx) { cyl(0.39, 0.39, 0.2, mk.acc, dx, 1.75, -0.75).rotation.z = Math.PI / 2; });
+        cyl(0.62, 0.16, 0.85, mk.acc, 1.75, 2.45, -0.75);
+      } else { /* hand-assembly bench: back rack with part bins */
+        [-2.3, 0.7].forEach(function (dx) { lg.add(addBox(0.1, 1.7, 0.1, '#475569', dx, 2.2, -0.85, { metalness: 0.5 })); });
+        [1.95, 2.65].forEach(function (dy) { lg.add(addBox(3.1, 0.06, 0.55, '#94a3b8', -0.8, dy, -0.75, { metalness: 0.4 })); for (var bn = 0; bn < 5; bn++) lg.add(addBox(0.46, 0.3, 0.42, bn % 2 ? '#60a5fa' : mk.acc, -2.0 + bn * 0.6, dy + 0.18, -0.72, { roughness: 0.6 })); });
+      }
+      var arm = new T.Group(); arm.position.set(-0.8, 2.7, -0.1);
+      arm.add(addBox(0.24, 0.95, 0.24, '#cbd5e1', 0, -0.45, 0, { metalness: 0.6 }));
+      arm.add(addBox(0.18, 0.18, 0.58, '#0284c7', 0, -0.88, 0.22));
+      lg.add(arm);
+
+      var mCv = D.createElement('canvas'); mCv.width = 256; mCv.height = 128;
+      var mCtx = mCv.getContext('2d'), mTex = mkTex(mCv, 0, 0, true);
+      var mScr = new T.Mesh(new T.PlaneGeometry(1.8, 0.9), new T.MeshBasicMaterial({ map: mTex, toneMapped: false }));
+      mScr.position.set(1.55, 2.05, 0.18); mScr.userData = { voKind: 'line', voRef: bay }; lg.add(mScr); interactables.push(mScr);
+
+      lg.add(addBox(0.14, 1.5, 0.14, '#64748b', 2.55, 2.1, -0.8, { metalness: 0.6 }));
+      var aMat = new T.MeshBasicMaterial({ color: '#22c55e', toneMapped: false });
+      var aLamp = new T.Mesh(new T.CylinderGeometry(0.22, 0.22, 0.45, 14), aMat); aLamp.position.set(2.55, 3.0, -0.8); lg.add(aLamp);
+      /* Tall Vertical 3D Digital Andon Sky-Beam (auto-activates on Red Delay / Amber Warning lines!) */
+      var beamMat = new T.MeshBasicMaterial({ color: '#ef4444', transparent: true, opacity: 0.26, depthWrite: false, side: T.DoubleSide, toneMapped: false });
+      var aBeam = new T.Mesh(new T.CylinderGeometry(0.32, 0.85, 9.5, 14, 1, true), beamMat);
+      aBeam.position.set(2.55, 7.8, -0.8); aBeam.visible = false; lg.add(aBeam);
+      var lb = makeSignSprite(bay.no, 'rgba(6,78,59,0.92)', '#ffffff', '#4ade80', 220, 60, 3.3);
+      tapSign(lb, 'line', bay);
+      lb.position.set(0, (mt === 'direct' ? 4.5 : mt === 'hub' ? 4.3 : 3.72), 0); lg.add(lb);
+      lineMeshes.push({ strip: stripM, lamp: aLamp, sign: lb, signLv: '', scr: mScr, bay: bay, parts: parts, arm: arm, beaconMat: aMat, stripMat: stripMat, beam: aBeam, beamMat: beamMat, scrCtx: mCtx, scrTex: mTex, phase: idx * 0.7 });
+    });
+
+    /* ===== ZONE 4: CRYSTAL-GLASS QC ABS CLEANROOM + 6 ANIME QC NPCs ===== */
+    var qcGroup = new T.Group(); scene.add(qcGroup);
+    addContactAO(qcGroup, 23, 0.02, 19.5, 24, 33, 0.5);
+    var qcFloor = new T.Mesh(new T.BoxGeometry(22, 0.24, 31), new T.MeshStandardMaterial({ map: makeSoftFloorTex('#d3e6d8', 'rgba(70,120,120,0.12)', 2, 3), roughness: 0.7, metalness: 0, envMapIntensity: 0.35 }));
+    qcFloor.position.set(23, 0.12, 19.5); qcFloor.receiveShadow = true; qcGroup.add(qcFloor);
+    qcGroup.add(addBox(22.3, 0.18, 0.24, '#06b6d4', 23, 0.26, 4.0, { emissive: '#0891b2', emissiveIntensity: 0.7 }));
+    qcGroup.add(addBox(22.3, 0.18, 0.24, '#06b6d4', 23, 0.26, 35.0, { emissive: '#0891b2', emissiveIntensity: 0.7 }));
+    /* Crystal-Glass Cleanroom Enclosure with Wide Easy Walk-Through Air-Shower Portals on ALL 3 Sides! */
+    buildPortalWall(qcGroup, 23, 4.05, 22, 5.2, 0, 9.0, '#22d3ee', 0.9);
+    buildPortalWall(qcGroup, 12.05, 19.5, 30.8, 5.2, Math.PI / 2, 10.0, '#22d3ee', 0.9);
+    buildPortalWall(qcGroup, 33.95, 19.5, 30.8, 5.2, Math.PI / 2, 9.5, '#22d3ee', 0.9);
+    var qcGlow = new T.Mesh(new T.PlaneGeometry(8.5, 4.5), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(34,211,238,0.42)', 'rgba(6,182,212,0.12)'), transparent: true, depthWrite: false, toneMapped: false }));
+    qcGlow.rotation.x = -Math.PI / 2; qcGlow.position.set(23, 0.28, 4.6); qcGroup.add(qcGlow);
+    var s4 = makeSignSprite('🔬 QC ABS Zone · Inspection & Trial', 'rgba(14,116,144,0.94)', '#ffffff', '#22d3ee', 640, 84, 12.6);
+    s4.position.set(23, 7.6, 4.5); qcGroup.add(s4);
+
+    [[18, 10.5], [28, 10.5]].forEach(function (pt) {
+      qcGroup.add(addBox(4.2, 0.16, 1.9, '#e2e8f0', pt[0], 1.1, pt[1], { roughness: 0.3 }));
+      qcGroup.add(addBox(3.8, 1.0, 0.25, '#475569', pt[0], 0.55, pt[1] - 0.6));
+      var mon = addBox(1.75, 1.05, 0.1, '#0f172a', pt[0], 1.85, pt[1] - 0.45); qcGroup.add(mon);
+      var mSc = new T.Mesh(new T.PlaneGeometry(1.62, 0.92), new T.MeshBasicMaterial({ map: makeSecondaryMonitorTex(), toneMapped: false })); mSc.position.z = 0.06; mon.add(mSc);
+    });
+    qcGroup.add(addBox(11.5, 1.15, 3.2, '#e2e8f0', 23, 0.65, 20.5, { roughness: 0.3 }));
+    qcGroup.add(addBox(11.1, 0.14, 2.8, '#0891b2', 23, 1.28, 20.5));
+    ['#0284c7', '#4f46e5', '#16a34a', '#d97706', '#db2777'].forEach(function (rc, ri) { qcGroup.add(addBox(1.8, 0.65, 1.2, rc, 17.5 + ri * 2.75, 1.5, 30.5)); });
+    qcGroup.add(addBox(14.5, 1.1, 1.8, '#64748b', 23, 0.6, 30.5));
+
+    qcNpcMeshes = [];
+    [
+      { nick: 'Leader QC',  role: 'pc',   x: 18, z: 12.1, shirt: '#0284c7', hair: '#1e293b', style: 'part', fem: false, rotY: Math.PI },
+      { nick: 'Sub-leader', role: 'pc',   x: 28, z: 12.1, shirt: '#0ea5e9', hair: '#451a03', style: 'pony', fem: true,  rotY: Math.PI },
+      { nick: 'OP QC 1',    role: 'meas', x: 18.8, z: 18.2, shirt: '#06b6d4', hair: '#1e293b', style: 'bob',  fem: true,  rotY: 0 },
+      { nick: 'OP QC 2',    role: 'meas', x: 27.2, z: 18.2, shirt: '#06b6d4', hair: '#292524', style: 'pony', fem: true,  rotY: 0 },
+      { nick: 'OP QC 3',    role: 'meas', x: 19.6, z: 22.8, shirt: '#06b6d4', hair: '#1f2937', style: 'bob',  fem: true,  rotY: Math.PI },
+      { nick: 'OP QC 4',    role: 'meas', x: 26.4, z: 22.8, shirt: '#06b6d4', hair: '#3b2416', style: 'neat', fem: false, rotY: Math.PI }
+    ].forEach(function (n, idx) {
+      var av = buildAvatarMesh3D({ shirt: n.shirt, hairCol: n.hair, skin: '#fde6d2', hairStyle: n.style, glasses: false, hat: n.role === 'meas' ? 'cap' : 'none', prop: n.role === 'meas' ? 'clip' : 'none', isFem: n.fem }, n.role === 'pc', null);
+      av.group.position.set(n.x, 0.24, n.z); av.group.rotation.y = n.rotY;
+      var lb = makeSignSprite(n.nick, n.role === 'pc' ? 'rgba(2,132,199,0.96)' : 'rgba(15,23,42,0.9)', '#ffffff', '#38bdf8', 240, 54, 3.0);
+      lb.position.set(0, 3.35, 0); av.group.add(lb);
+      qcGroup.add(av.group); qcNpcMeshes.push({ av: av, role: n.role, phase: idx * 1.1, x: n.x, z: n.z, yaw: n.rotY });
+    });
+
+    /* ===== ZONE 5: VIBRANT CEDAR PERGOLA CAFÉ & EMERALD GARDEN ===== */
+    var restGroup = new T.Group(); scene.add(restGroup);
+    addContactAO(restGroup, 46, 0.02, 19.5, 20, 33, 0.5);
+    var grassFloor = new T.Mesh(new T.BoxGeometry(18, 0.22, 31), new T.MeshStandardMaterial({ map: makeLushGrassTex(), bumpMap: bumpTex, bumpScale: 0.035, roughness: 0.85, envMapIntensity: 0.18 }));
+    grassFloor.position.set(46, 0.11, 19.5); grassFloor.receiveShadow = true; restGroup.add(grassFloor);
+    var deckFloor = new T.Mesh(new T.BoxGeometry(15.2, 0.28, 21), new T.MeshStandardMaterial({ map: woodFloorTex, roughness: 0.62, envMapIntensity: 0.24 }));
+    deckFloor.position.set(46, 0.14, 15.5); deckFloor.receiveShadow = true; restGroup.add(deckFloor);
+    /* Cozy Cedar-Wood & Hedge Garden Border with Wide Walk-Through Entrances (North & West!) */
+    [[-6.5, 4.2, 5.0, 0.3], [6.5, 4.2, 5.0, 0.3]].forEach(function (hb) {
+      restGroup.add(addBox(hb[2], 1.15, hb[3], '#8b5229', 46 + hb[0], 0.65, hb[1]));
+      restGroup.add(addBox(hb[2] - 0.3, 0.55, 0.55, '#15803d', 46 + hb[0], 1.38, hb[1]));
+    });
+    [[8.8, 7.0], [30.2, 7.0]].forEach(function (wb) {
+      restGroup.add(addBox(0.32, 1.15, wb[1], '#8b5229', 37.1, 0.65, wb[0]));
+      restGroup.add(addBox(0.56, 0.55, wb[1] - 0.3, '#15803d', 37.1, 1.38, wb[0]));
+    });
+    /* Café Menu Board & Warm Ambient Glow Disc */
+    restGroup.add(addBox(4.8, 1.8, 0.14, '#1e293b', 46, 3.2, 6.2, { vr: 0.2 }));
+    var cafeGlow = new T.Mesh(new T.PlaneGeometry(14, 14), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(253,224,71,0.22)', 'rgba(251,146,60,0.08)'), transparent: true, depthWrite: false, toneMapped: false }));
+    cafeGlow.rotation.x = -Math.PI / 2; cafeGlow.position.set(46, 0.3, 15.5); restGroup.add(cafeGlow);
+
+    /* Rich Warm Cedar 8-Rib Sculpted Pergola + Vibrant Vines + Warm Fairy Bulbs */
+    var ribMat = new T.MeshStandardMaterial({ color: '#8b5229', bumpMap: bumpTex, bumpScale: 0.02, roughness: 0.52, envMapIntensity: 0.22 });
+    var bulbMat = new T.MeshBasicMaterial({ color: '#fde047', toneMapped: false });
+    for (var ar = 0; ar < 8; ar++) {
+      var zPos = 6.2 + ar * 2.55;
+      var arch = new T.Mesh(new T.TorusGeometry(7.0, 0.2, 14, 36, Math.PI), ribMat);
+      arch.position.set(46, 0.35, zPos); arch.castShadow = true; restGroup.add(arch);
+      if (ar % 2 === 0) {
+        var vine = new T.Mesh(new T.SphereGeometry(0.82, 14, 12), new T.MeshStandardMaterial({ color: ar % 4 === 0 ? '#15803d' : '#16a34a', roughness: 0.72, envMapIntensity: 0.2 }));
+        vine.position.set(46 + (ar % 4 === 0 ? 3.5 : -3.5), 6.5, zPos); restGroup.add(vine);
+        var bulb = new T.Mesh(new T.SphereGeometry(0.2, 10, 10), bulbMat); bulb.position.set(46, 6.9, zPos); restGroup.add(bulb);
+      }
+    }
+    var s5 = makeSignSprite('🍽️ โรงอาหาร / 🌴 ลาพักร้อน', 'rgba(20,83,45,0.94)', '#ffffff', '#4ade80', 540, 84, 11.6);
+    s5.position.set(46, 8.8, 4.5); restGroup.add(s5);
+
+    restGroup.add(addBox(9.6, 1.35, 2.0, '#8b5229', 46, 0.8, 8.2));
+    addCollider(41.1, 50.9, 7.1, 9.3);
+    restGroup.add(addBox(9.9, 0.18, 2.3, '#fef3c7', 46, 1.52, 8.2, { roughness: 0.28 }));
+    restGroup.add(addBox(1.4, 0.9, 1.0, '#1e293b', 43, 2.02, 8.2, { metalness: 0.55 }));
+    steamPuffs = [];
+    for (var st = 0; st < 4; st++) {
+      var pf = new T.Mesh(new T.SphereGeometry(0.24, 10, 10), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.6, toneMapped: false }));
+      pf.position.set(43, 2.7 + st * 0.45, 8.2); restGroup.add(pf); steamPuffs.push({ mesh: pf, phase: st * 0.25 });
+    }
+    OCC.push({ x1: 43.6, x2: 48.4, z1: 6.05, z2: 6.35, y0: 2.2, h: 4.2 }); /* menu board */
+    var umbTexA = makeUmbrellaStripeTex('#0d9488', '#fffbeb');
+    var umbTexB = makeUmbrellaStripeTex('#8f84c9', '#fffbeb');
+    [[42.5, 15.5], [49.5, 15.5], [42.5, 22.5], [49.5, 22.5]].forEach(function (tp, ti) {
+      addContactAO(restGroup, tp[0], 0.3, tp[1], 4.4, 4.4, 0.52);
+      var tblTop = new T.Mesh(new T.CylinderGeometry(1.32, 1.32, 0.16, 24), new T.MeshStandardMaterial({ color: '#92582c', roughness: 0.35, envMapIntensity: 0.25 }));
+      tblTop.position.set(tp[0], 1.08, tp[1]); tblTop.castShadow = true; restGroup.add(tblTop);
+      var pole = new T.Mesh(new T.CylinderGeometry(0.08, 0.08, 3.2, 10), new T.MeshStandardMaterial({ color: '#475569', metalness: 0.7, roughness: 0.25 })); pole.position.set(tp[0], 1.68, tp[1]); restGroup.add(pole);
+      var umb = new T.Mesh(new T.ConeGeometry(2.22, 0.82, 24), new T.MeshStandardMaterial({ map: ti % 2 === 0 ? umbTexA : umbTexB, roughness: 0.52, envMapIntensity: 0.22 })); umb.position.set(tp[0], 3.34, tp[1]); umb.castShadow = true; restGroup.add(umb);
+      OCC.push({ x1: tp[0] - 1.9, x2: tp[0] + 1.9, z1: tp[1] - 1.9, z2: tp[1] + 1.9, y0: 2.85, h: 3.8 });
+      var chCol = ti % 2 === 0 ? '#0f766e' : '#7469ad';
+      var c1 = addBox(0.84, 0.56, 0.84, chCol, tp[0] - 1.7, 0.48, tp[1]); restGroup.add(c1);
+      registerSeat(c1, { x: tp[0] - 1.7, z: tp[1], yaw: Math.PI / 2, label: '☕ โต๊ะคาเฟ่ #' + (ti + 1) });
+      var c2 = addBox(0.84, 0.56, 0.84, chCol, tp[0] + 1.7, 0.48, tp[1]); restGroup.add(c2);
+      registerSeat(c2, { x: tp[0] + 1.7, z: tp[1], yaw: -Math.PI / 2, label: '☕ โต๊ะคาเฟ่ #' + (ti + 1) });
+    });
+
+    /* Swaying Layered Anime Trees around Garden & Campus */
+    windTrees = [];
+    [[38.5, 6.8, 1.0], [53.5, 6.8, 1.05], [38.5, 29.5, 1.05], [53.5, 29.5, 1.0], [46, 32.5, 1.15], [-56.5, -34, 1.1], [-56.5, 34, 1.15], [56.5, -34, 1.1]].forEach(function (tr) {
+      buildAnimeTree(scene, tr[0], tr[1], tr[2]);
+    });
+
+    rippleMesh = new T.Mesh(new T.RingGeometry(0.6, 0.95, 28), new T.MeshBasicMaterial({ color: '#4f46e5', side: T.DoubleSide, transparent: true, opacity: 0, toneMapped: false }));
+    rippleMesh.rotation.x = -Math.PI / 2; rippleMesh.position.y = 0.26; scene.add(rippleMesh);
+
+    /* 3D Glowing GPS Navigation Floor Path + Target Beacon */
+    var gpsGeo = new T.BufferGeometry().setFromPoints([new T.Vector3(0, 0.34, 0), new T.Vector3(0, 0.34, 0)]);
+    gpsLine = new T.Line(gpsGeo, new T.LineBasicMaterial({ color: '#38bdf8', transparent: true, opacity: 0.88, toneMapped: false }));
+    gpsLine.visible = false; scene.add(gpsLine);
+    gpsBeacon = new T.Mesh(new T.RingGeometry(0.55, 0.92, 24), new T.MeshBasicMaterial({ color: '#38bdf8', side: T.DoubleSide, transparent: true, opacity: 0.82, toneMapped: false }));
+    gpsBeacon.rotation.x = -Math.PI / 2; gpsBeacon.position.y = 0.32; gpsBeacon.visible = false; scene.add(gpsBeacon);
+
+    /* ===== 4-SEASON WORKPLACE THEMES (Normal / Christmas / New Year / Sakura) ===== */
+    buildChristmasTheme();
+    buildNewYearTheme();
+    buildSakuraTheme();
+    applySeasonTheme(seasonTheme, true);
+
+    applyLightingMode(true);
+    collectSigns();
+    try { optimizeCampus(); } catch (e) { if (W.console) console.warn('voffice: merge skipped', e); }
+    buildTeam();
+    return true;
+  }
+
+  function buildChristmasTheme() {
+    xmasGroup = new T.Group(); xmasGroup.visible = xmasOn; scene.add(xmasGroup);
+    xmasBulbs = []; xmasStars = []; xmasSantas = [];
+    var toonG = getToonGradTex();
+    var mRed = new T.MeshToonMaterial({ color: '#dc2626', gradientMap: toonG });
+    var mWhite = new T.MeshToonMaterial({ color: '#ffffff', gradientMap: toonG });
+    var mGold = new T.MeshStandardMaterial({ color: '#facc15', metalness: 0.65, roughness: 0.22, emissive: '#ca8a04', emissiveIntensity: 0.35 });
+    var mBlack = new T.MeshToonMaterial({ color: '#0f172a', gradientMap: toonG });
+    var bulbCols = ['#ef4444', '#fde047', '#38bdf8', '#f472b6', '#4ade80', '#fb923c'];
+
+    function addGiftBox(parent, x, y, z, s, boxCol, ribCol, rotY) {
+      var gg = new T.Group(); gg.position.set(x, y, z); gg.rotation.y = rotY || 0; parent.add(gg);
+      var bMat = new T.MeshToonMaterial({ color: boxCol, gradientMap: toonG });
+      var rMat = new T.MeshStandardMaterial({ color: ribCol, metalness: 0.45, roughness: 0.28 });
+      var bx = new T.Mesh(new T.BoxGeometry(s, s * 0.85, s), bMat); bx.position.y = s * 0.425; bx.castShadow = true; gg.add(bx);
+      var r1 = new T.Mesh(new T.BoxGeometry(s + 0.04, s * 0.88, s * 0.18), rMat); r1.position.y = s * 0.43; gg.add(r1);
+      var r2 = new T.Mesh(new T.BoxGeometry(s * 0.18, s * 0.88, s + 0.04), rMat); r2.position.y = s * 0.43; gg.add(r2);
+      [-0.14, 0.14].forEach(function (ox) {
+        var bow = new T.Mesh(new T.TorusGeometry(s * 0.16, s * 0.05, 8, 12), rMat);
+        bow.position.set(ox * s, s * 0.92, 0); bow.rotation.y = Math.PI / 4; gg.add(bow);
+      });
+      return gg;
+    }
+
+    function addChristmasTree(x, z, scale) {
+      var tg = new T.Group(); tg.position.set(x, 0.22, z); tg.scale.setScalar(scale || 1); xmasGroup.add(tg);
+      addContactAO(tg, 0, 0.02, 0, 5.6, 5.6, 0.62);
+      var tr = 1.9 * (scale || 1); OCC.push({ x1: x - tr, x2: x + tr, z1: z - tr, z2: z + tr, h: 6.4 * (scale || 1), g: xmasGroup });
+      var glow = new T.Mesh(new T.PlaneGeometry(7.2, 7.2), new T.MeshBasicMaterial({ map: makeGlowDiscTex('rgba(253,224,71,0.45)', 'rgba(239,68,68,0.12)'), transparent: true, depthWrite: false, toneMapped: false }));
+      glow.rotation.x = -Math.PI / 2; glow.position.y = 0.04; tg.add(glow);
+      /* Festive Red Skirt & Pot */
+      var skirt = new T.Mesh(new T.CylinderGeometry(2.35, 2.55, 0.08, 28), mRed); skirt.position.y = 0.06; tg.add(skirt);
+      var trunk = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 1.4, 12), new T.MeshToonMaterial({ color: '#78350f', gradientMap: toonG })); trunk.position.y = 0.7; tg.add(trunk);
+      /* 4 Lush Tiered Evergreen Cones */
+      var greens = ['#14532d', '#166534', '#15803d', '#16a34a'];
+      [[2.35, 2.5, 2.15], [1.9, 2.3, 3.65], [1.45, 2.05, 4.95], [0.95, 1.7, 6.05]].forEach(function (lv, li) {
+        var cn = new T.Mesh(new T.ConeGeometry(lv[0], lv[1], 14), new T.MeshToonMaterial({ color: greens[li], gradientMap: toonG }));
+        cn.position.y = lv[2]; cn.castShadow = true; tg.add(cn);
+      });
+      /* Spinning Glowing Golden Star Topper */
+      var star = new T.Mesh(new T.OctahedronGeometry(0.46, 0), new T.MeshBasicMaterial({ color: '#fde047', toneMapped: false }));
+      star.scale.set(1.15, 1.35, 0.45); star.position.y = 7.18; tg.add(star); xmasStars.push(star);
+      /* Spiral Twinkling Multicolor Fairy Lights & Ornaments */
+      for (var bi = 0; bi < 32; bi++) {
+        var frac = bi / 31, ang = frac * Math.PI * 8.5, by = 1.35 + frac * 5.2, br = (2.25 * (1 - frac * 0.78)) + 0.06;
+        var col = bulbCols[bi % bulbCols.length];
+        var bm = new T.MeshBasicMaterial({ color: col, toneMapped: false });
+        var blb = new T.Mesh(new T.SphereGeometry(bi % 3 === 0 ? 0.16 : 0.11, 10, 8), bm);
+        blb.position.set(Math.cos(ang) * br, by, Math.sin(ang) * br); tg.add(blb);
+        xmasBulbs.push({ mesh: blb, phase: bi * 0.55 });
+      }
+      /* Piles of Colorful Wrapped Gift Boxes around the Tree Base */
+      [[-1.55, 1.15, 0.95, '#dc2626', '#fde047', 0.3], [1.45, 1.25, 0.85, '#2563eb', '#f8fafc', -0.4],
+       [-0.25, 1.75, 0.75, '#16a34a', '#fde047', 0.15], [1.75, -0.55, 0.9, '#9333ea', '#fde047', 0.6],
+       [-1.85, -0.45, 0.8, '#f59e0b', '#dc2626', -0.25], [0.65, 1.55, 0.62, '#ec4899', '#ffffff', 0.5]].forEach(function (gb) {
+        addGiftBox(tg, gb[0], 0.08, gb[1], gb[2], gb[3], gb[4], gb[5]);
+      });
+      return tg;
+    }
+
+    function addSantaDoll(x, z, rotY, scale) {
+      var sg = new T.Group(); sg.position.set(x, 0.22, z); sg.rotation.y = rotY || 0; sg.scale.setScalar(scale || 1.15); xmasGroup.add(sg);
+      OCC.push({ x1: x - 1, x2: x + 1, z1: z - 1, z2: z + 1, h: 3.4 * (scale || 1.15), g: xmasGroup });
+      addContactAO(sg, 0, 0.02, 0, 2.2, 2.2, 0.6);
+      /* Boots */
+      [-0.24, 0.24].forEach(function (lx) { var bt = new T.Mesh(new T.CylinderGeometry(0.16, 0.18, 0.42, 12), mBlack); bt.position.set(lx, 0.21, 0); sg.add(bt); });
+      /* Jolly Plump Red Santa Coat + White Fur Trim + Black Belt + Gold Buckle */
+      var coat = new T.Mesh(new T.SphereGeometry(0.62, 18, 16), mRed); coat.scale.set(1.05, 1.15, 0.95); coat.position.y = 0.98; coat.castShadow = true; sg.add(coat);
+      var trim = new T.Mesh(new T.TorusGeometry(0.58, 0.11, 10, 22), mWhite); trim.rotation.x = Math.PI / 2; trim.position.y = 0.48; sg.add(trim);
+      var belt = new T.Mesh(new T.CylinderGeometry(0.63, 0.64, 0.16, 20), mBlack); belt.position.y = 0.92; sg.add(belt);
+      var buck = new T.Mesh(new T.BoxGeometry(0.24, 0.2, 0.1), mGold); buck.position.set(0, 0.92, 0.61); sg.add(buck);
+      /* Arms (Right arm waves cheerfully!) */
+      var armL = new T.Mesh(new T.CylinderGeometry(0.14, 0.13, 0.62, 12), mRed); armL.position.set(-0.68, 1.08, 0); armL.rotation.z = 0.45; sg.add(armL);
+      var armR = new T.Group(); armR.position.set(0.62, 1.28, 0); sg.add(armR);
+      var armRM = new T.Mesh(new T.CylinderGeometry(0.14, 0.13, 0.62, 12), mRed); armRM.position.y = 0.26; armRM.rotation.z = -0.35; armR.add(armRM);
+      var mitR = new T.Mesh(new T.SphereGeometry(0.14, 10, 8), mWhite); mitR.position.set(0.1, 0.56, 0); armR.add(mitR);
+      /* Santa Head + Sparkling Anime Face + Fluffy White Beard + Classic Red Hat with Pom-pom! */
+      var hd = new T.Mesh(new T.SphereGeometry(0.46, 20, 16), new T.MeshToonMaterial({ map: makeAnimeFaceTex('#fde0c8', '#0284c7', false), gradientMap: toonG, emissive: '#ffffff', emissiveMap: makeAnimeFaceTex('#fde0c8', '#0284c7', false), emissiveIntensity: 0.22 }));
+      hd.rotation.y = -Math.PI / 2; hd.position.y = 1.92; sg.add(hd);
+      var beard = new T.Mesh(new T.SphereGeometry(0.38, 16, 12), mWhite); beard.scale.set(1.12, 0.85, 0.85); beard.position.set(0, 1.62, 0.24); sg.add(beard);
+      var brim = new T.Mesh(new T.TorusGeometry(0.45, 0.11, 10, 22), mWhite); brim.rotation.x = Math.PI / 2; brim.position.y = 2.24; sg.add(brim);
+      var hat = new T.Mesh(new T.ConeGeometry(0.44, 0.92, 16), mRed); hat.position.set(0.08, 2.66, -0.04); hat.rotation.z = -0.25; sg.add(hat);
+      var pom = new T.Mesh(new T.SphereGeometry(0.14, 12, 10), mWhite); pom.position.set(0.24, 3.08, -0.06); sg.add(pom);
+      /* Big Red Gift Sack beside Santa */
+      var sack = new T.Mesh(new T.SphereGeometry(0.54, 14, 12), new T.MeshToonMaterial({ color: '#991b1b', gradientMap: toonG })); sack.scale.set(1, 1.15, 0.9); sack.position.set(-0.98, 0.58, -0.15); sg.add(sack);
+      xmasSantas.push({ armR: armR, phase: x * 0.3 });
+      return sg;
+    }
+
+    function addStocking(x, y, z) {
+      var st = new T.Group(); st.position.set(x, y, z); xmasGroup.add(st);
+      var cuff = new T.Mesh(new T.BoxGeometry(0.56, 0.26, 0.22), mWhite); cuff.position.y = 0.36; st.add(cuff);
+      var leg  = new T.Mesh(new T.BoxGeometry(0.44, 0.68, 0.18), mRed); leg.position.y = -0.06; st.add(leg);
+      var toe  = new T.Mesh(new T.SphereGeometry(0.26, 12, 10), mRed); toe.scale.set(1.35, 0.85, 0.72); toe.position.set(0.22, -0.34, 0); st.add(toe);
+      var heel = new T.Mesh(new T.SphereGeometry(0.16, 10, 8), mWhite); heel.position.set(-0.14, -0.34, 0.04); st.add(heel);
+      return st;
+    }
+
+    function addSnowman(x, z, rotY) {
+      var sm = new T.Group(); sm.position.set(x, 0.22, z); sm.rotation.y = rotY || 0; xmasGroup.add(sm);
+      addContactAO(sm, 0, 0.02, 0, 2.0, 2.0, 0.55);
+      var b1 = new T.Mesh(new T.SphereGeometry(0.68, 16, 14), mWhite); b1.position.y = 0.62; b1.castShadow = true; sm.add(b1);
+      var b2 = new T.Mesh(new T.SphereGeometry(0.48, 16, 14), mWhite); b2.position.y = 1.46; b2.castShadow = true; sm.add(b2);
+      var b3 = new T.Mesh(new T.SphereGeometry(0.36, 16, 14), mWhite); b3.position.y = 2.12; sm.add(b3);
+      var scarf = new T.Mesh(new T.TorusGeometry(0.36, 0.09, 10, 20), mRed); scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.82; sm.add(scarf);
+      var nose = new T.Mesh(new T.ConeGeometry(0.07, 0.34, 8), new T.MeshToonMaterial({ color: '#f97316', gradientMap: toonG })); nose.rotation.x = Math.PI / 2; nose.position.set(0, 2.12, 0.44); sm.add(nose);
+      [-0.12, 0.12].forEach(function (ex) { var ey = new T.Mesh(new T.SphereGeometry(0.05, 8, 8), mBlack); ey.position.set(ex, 2.22, 0.32); sm.add(ey); });
+      var tBrim = new T.Mesh(new T.CylinderGeometry(0.42, 0.42, 0.06, 16), mBlack); tBrim.position.y = 2.44; sm.add(tBrim);
+      var tTop  = new T.Mesh(new T.CylinderGeometry(0.28, 0.28, 0.48, 16), mBlack); tTop.position.y = 2.7; sm.add(tTop);
+      return sm;
+    }
+
+    /* 1) Giant Office Christmas Tree + Santa + Gifts + Festive Pine Garland & Hanging Stockings on Wall TV Wall! */
+    addChristmasTree(-49.2, -12.5, 1.15);
+    addSantaDoll(-45.2, -13.0, 0.72, 1.18);
+    /* Festive Pine Garland & Twinkling Bulbs above the Wall TV + Row of 6 Cute Stockings along the Wood-Slat Wall */
+    var garland = new T.Mesh(new T.CylinderGeometry(0.24, 0.24, 24, 12), new T.MeshToonMaterial({ color: '#15803d', gradientMap: toonG }));
+    garland.rotation.z = Math.PI / 2; garland.position.set(-30, 8.2, -33.2); xmasGroup.add(garland);
+    for (var gi = 0; gi < 15; gi++) {
+      var gx = -41 + gi * 1.55;
+      var gb = new T.Mesh(new T.SphereGeometry(0.15, 8, 8), new T.MeshBasicMaterial({ color: bulbCols[gi % bulbCols.length], toneMapped: false }));
+      gb.position.set(gx, 7.95 + Math.sin(gi * 0.9) * 0.18, -33.0); xmasGroup.add(gb);
+      xmasBulbs.push({ mesh: gb, phase: gi * 0.4 });
+    }
+    [-44.5, -42.5, -40.5, -19.5, -17.5, -15.5].forEach(function (sx) { addStocking(sx, 5.2, -33.3); });
+    /* Cute Mini Gift Boxes beside each Office Desk + Merry Christmas Sign above the Main Office Tree */
+    [[-42.2, -22.2, '#dc2626', '#fde047'], [-31.0, -22.2, '#2563eb', '#ffffff'], [-20.2, -22.2, '#16a34a', '#fde047'], [-9.4, -22.2, '#9333ea', '#fde047']].forEach(function (dg, di) {
+      addGiftBox(xmasGroup, dg[0], 0.22, dg[1], 0.72, dg[2], dg[3], di * 0.5);
+    });
+    var xLbl = makeSignSprite('🎄 Merry Christmas · QE Electronics Team 🎅', 'rgba(153,27,27,0.94)', '#fef08a', '#fde047', 640, 76, 11.2);
+    xLbl.position.set(-49.2, 9.6, -12.5); xmasGroup.add(xLbl);
+
+    /* 2) Second Christmas Tree + Welcoming Santa + Cute Snowman in Canteen/Garden & Meeting Entrance! */
+    addChristmasTree(51.2, 26.8, 0.95);
+    addSantaDoll(46.0, 4.8, 0, 1.12);
+    addSnowman(39.2, 26.8, 0.45);
+    addGiftBox(xmasGroup, 28, 0.22, -2.8, 0.95, '#dc2626', '#fde047', 0.3);
+    addGiftBox(xmasGroup, 29.2, 0.22, -2.9, 0.72, '#16a34a', '#ffffff', -0.4);
+
+    /* 3) Gentle Falling Snowflakes across the Campus */
+    var sCount = 140, sPos = new Float32Array(sCount * 3);
+    for (var si = 0; si < sCount; si++) { sPos[si * 3] = (Math.random() - 0.5) * 130; sPos[si * 3 + 1] = 1 + Math.random() * 28; sPos[si * 3 + 2] = (Math.random() - 0.5) * 86; }
+    var sGeo = new T.BufferGeometry(); sGeo.setAttribute('position', new T.BufferAttribute(sPos, 3));
+    snowPoints = new T.Points(sGeo, new T.PointsMaterial({ color: '#ffffff', map: getDotTex(), size: 0.56, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
+    xmasGroup.add(snowPoints);
+  }
+
+  function buildNewYearTheme() {
+    nyGroup = new T.Group(); nyGroup.visible = false; scene.add(nyGroup);
+    nyLanterns = []; nySparks = [];
+    var toonG = getToonGradTex();
+    var mGold = new T.MeshStandardMaterial({ color: '#facc15', metalness: 0.72, roughness: 0.2, emissive: '#ca8a04', emissiveIntensity: 0.45 });
+    var mRed  = new T.MeshToonMaterial({ color: '#dc2626', gradientMap: toonG });
+    var mLan  = new T.MeshBasicMaterial({ color: '#fef08a', toneMapped: false });
+    /* Festive Happy New Year Banner & Golden Pillars in Office + Entrance */
+    var nySign = makeSignSprite('🎆 Happy New Year · QE Electronics Team ✨', 'rgba(127,29,29,0.94)', '#fef08a', '#facc15', 680, 78, 12.2);
+    nySign.position.set(-30, 8.65, -33.0); nyGroup.add(nySign);
+    [[-49.2, -12.5], [51.2, 26.8], [28, -2.5]].forEach(function (pp, pi) {
+      var pg = new T.Group(); pg.position.set(pp[0], 0.22, pp[1]); nyGroup.add(pg);
+      var base = new T.Mesh(new T.CylinderGeometry(0.85, 1.05, 0.4, 18), mRed); base.position.y = 0.2; pg.add(base);
+      var pole = new T.Mesh(new T.CylinderGeometry(0.14, 0.16, 4.6, 12), mGold); pole.position.y = 2.5; pg.add(pole);
+      var orb  = new T.Mesh(new T.SphereGeometry(0.72, 16, 14), mRed); orb.scale.set(1.15, 0.85, 1.15); orb.position.y = 4.9; pg.add(orb);
+      var band = new T.Mesh(new T.TorusGeometry(0.76, 0.08, 10, 22), mGold); band.rotation.x = Math.PI / 2; band.position.y = 4.9; pg.add(band);
+      var star = new T.Mesh(new T.OctahedronGeometry(0.38, 0), mLan); star.position.y = 5.95; pg.add(star);
+      nySparks.push({ mesh: star, phase: pi * 1.1 });
+    });
+    /* 22 Rising Warm-Golden Floating Sky Lanterns across the Campus & Mountains */
+    for (var li = 0; li < 22; li++) {
+      var lg = new T.Group();
+      var bx = (Math.random() - 0.5) * 118, by = 6 + Math.random() * 24, bz = -46 + Math.random() * 78;
+      lg.position.set(bx, by, bz);
+      var body = new T.Mesh(new T.CylinderGeometry(0.55, 0.36, 1.05, 12), new T.MeshBasicMaterial({ color: li % 2 ? '#fb923c' : '#fde047', transparent: true, opacity: 0.92, toneMapped: false }));
+      lg.add(body);
+      var core = new T.Mesh(new T.SphereGeometry(0.22, 8, 8), new T.MeshBasicMaterial({ color: '#ffffff', toneMapped: false })); core.position.y = -0.35; lg.add(core);
+      nyGroup.add(lg);
+      nyLanterns.push({ g: lg, bx: bx, bz: bz, spd: 0.85 + Math.random() * 0.75, phase: Math.random() * 6.28 });
+    }
+  }
+
+  function buildSakuraTheme() {
+    sakuraGroup = new T.Group(); sakuraGroup.visible = false; scene.add(sakuraGroup);
+    var toonG = getToonGradTex();
+    var mTrunk = new T.MeshToonMaterial({ color: '#5c3a21', gradientMap: toonG });
+    var pinks = ['#fbcfe8', '#f9a8d4', '#f472b6', '#fce7f3'];
+    function addSakuraTree(x, z, sc) {
+      var tg = new T.Group(); tg.position.set(x, 0.22, z); tg.scale.setScalar(sc || 1); sakuraGroup.add(tg);
+      addContactAO(tg, 0, 0.02, 0, 5.4, 5.4, 0.45);
+      var tr = new T.Mesh(new T.CylinderGeometry(0.28, 0.44, 3.2, 10), mTrunk); tr.position.y = 1.6; tr.castShadow = true; tg.add(tr);
+      [[0, 4.1, 0, 2.0], [-1.35, 3.55, 0.65, 1.45], [1.35, 3.65, -0.55, 1.5], [0.2, 4.85, -0.45, 1.35], [-0.5, 3.45, -1.15, 1.3]].forEach(function (b, bi) {
+        var lf = new T.Mesh(new T.IcosahedronGeometry(b[3], 1), new T.MeshToonMaterial({ color: pinks[bi % pinks.length], gradientMap: toonG }));
+        lf.position.set(b[0], b[1], b[2]); lf.castShadow = true; tg.add(lf);
+      });
+      var rug = new T.Mesh(new T.CircleGeometry(2.6, 20), new T.MeshBasicMaterial({ color: '#f9a8d4', transparent: true, opacity: 0.36, depthWrite: false, toneMapped: false }));
+      rug.rotation.x = -Math.PI / 2; rug.position.y = 0.05; tg.add(rug);
+    }
+    addSakuraTree(-49.2, -12.5, 1.12);
+    addSakuraTree(51.2, 26.8, 1.02);
+    addSakuraTree(39.4, 26.5, 0.88);
+    addSakuraTree(28.0, -3.2, 0.78);
+    var skSign = makeSignSprite('🌸 Sakura Season · QE Electronics Team 🌸', 'rgba(131,24,67,0.92)', '#fce7f3', '#f472b6', 640, 74, 11.4);
+    skSign.position.set(-49.2, 8.8, -12.5); sakuraGroup.add(skSign);
+    /* 160 Gently Drifting Pink Sakura Petals */
+    var pCount = 160, pPos = new Float32Array(pCount * 3);
+    for (var pi = 0; pi < pCount; pi++) { pPos[pi * 3] = (Math.random() - 0.5) * 130; pPos[pi * 3 + 1] = 1 + Math.random() * 26; pPos[pi * 3 + 2] = (Math.random() - 0.5) * 86; }
+    var pGeo = new T.BufferGeometry(); pGeo.setAttribute('position', new T.BufferAttribute(pPos, 3));
+    sakuraPetals = new T.Points(pGeo, new T.PointsMaterial({ color: '#f9a8d4', map: getDotTex(), size: 0.6, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+    sakuraGroup.add(sakuraPetals);
+  }
+
+  function applySeasonTheme(sKey, silent) {
+    if (sKey !== 'normal' && sKey !== 'xmas' && sKey !== 'newyear' && sKey !== 'sakura') sKey = 'xmas';
+    seasonTheme = sKey; xmasOn = (sKey === 'xmas');
+    if (xmasGroup) xmasGroup.visible = (sKey === 'xmas');
+    if (nyGroup) nyGroup.visible = (sKey === 'newyear');
+    if (sakuraGroup) sakuraGroup.visible = (sKey === 'sakura');
+    var sel = q('#viewVOffice .vo-sel-season'); if (sel && sel.value !== sKey) sel.value = sKey;
+    savePref();
+    if (!silent) {
+      var def = SEASON_DEFS.filter(function (x) { return x.id === sKey; })[0];
+      if (def) showZoneBanner(def.banner);
+      if (sKey === 'newyear') { playSfx('celebrate'); launchFirework(-10, 26, -44); launchFirework(12, 29, -46); }
+    }
+  }
+
+  /* ---------- 3D Sticky Notes Texture, Trophy Showcase & Celebration Fireworks ---------- */
+  function refreshStickyBoardTexture() {
+    if (!stickyBoardCtx || !stickyBoardTex) return;
+    var c = stickyBoardCtx, Ww = c.canvas.width, Hh = c.canvas.height;
+    /* Warm Corkboard Texture + Subtle Border */
+    c.fillStyle = '#c89b6e'; c.fillRect(0, 0, Ww, Hh);
+    c.fillStyle = 'rgba(120,53,15,0.16)';
+    for (var di = 0; di < 160; di++) c.fillRect((di * 73) % Ww, (di * 41) % Hh, 5, 3);
+    c.fillStyle = '#78350f'; c.fillRect(0, 0, Ww, 48);
+    c.font = '800 22px "Segoe UI","Noto Sans Thai",sans-serif'; c.fillStyle = '#fef3c7'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText('📝 QE Team Sticky Notes (' + (sharedNotes.items || []).length + ')', 18, 24);
+    c.font = '700 16px "Segoe UI","Noto Sans Thai",sans-serif'; c.fillStyle = '#fde68a'; c.textAlign = 'right';
+    c.fillText('คลิกหรือกด Space เพื่อแปะโน้ต', Ww - 18, 24);
+
+    var items = (sharedNotes.items || []).slice(0, 9);
+    if (!items.length) {
+      c.fillStyle = 'rgba(255,251,235,0.85)'; rr2d(c, 150, 175, Ww - 300, 170, 18); c.fill();
+      c.font = '800 24px "Segoe UI","Noto Sans Thai",sans-serif'; c.fillStyle = '#78350f'; c.textAlign = 'center';
+      c.fillText('📌 ยังไม่มีโน้ตบนบอร์ด', Ww / 2, 236);
+      c.font = '600 18px "Segoe UI","Noto Sans Thai",sans-serif'; c.fillStyle = '#92400e';
+      c.fillText('คลิกบอร์ดนี้เพื่อฝากข้อความหรือขอบคุณเพื่อนร่วมทีม!', Ww / 2, 282);
+    } else {
+      var cw = 232, ch = 136, gapX = 16, gapY = 14, ox = 20, oy = 64;
+      items.forEach(function (it, idx) {
+        var col = idx % 3, row = Math.floor(idx / 3);
+        var x = ox + col * (cw + gapX), y = oy + row * (ch + gapY);
+        var pal = NOTE_COLORS.filter(function (p) { return p.id === it.color; })[0] || NOTE_COLORS[idx % NOTE_COLORS.length];
+        c.save();
+        c.translate(x + cw / 2, y + ch / 2);
+        c.rotate(((idx % 3) - 1) * 0.025);
+        c.fillStyle = 'rgba(15,23,42,0.22)'; c.fillRect(-cw / 2 + 4, -ch / 2 + 6, cw, ch);
+        c.fillStyle = pal.bg; c.fillRect(-cw / 2, -ch / 2, cw, ch);
+        c.strokeStyle = pal.bd; c.lineWidth = 2.5; c.strokeRect(-cw / 2, -ch / 2, cw, ch);
+        /* Pushpin */
+        c.fillStyle = '#dc2626'; c.beginPath(); c.arc(0, -ch / 2 + 10, 6, 0, Math.PI * 2); c.fill();
+        /* Wrapped note text (up to 3 lines) */
+        c.fillStyle = '#1e293b'; c.font = '700 17px "Segoe UI","Noto Sans Thai",sans-serif'; c.textAlign = 'left'; c.textBaseline = 'top';
+        var txt = String(it.text || ''), l1 = txt.slice(0, 18), l2 = txt.slice(18, 36), l3 = txt.slice(36, 52) + (txt.length > 52 ? '…' : '');
+        c.fillText(l1, -cw / 2 + 12, -ch / 2 + 24);
+        if (l2) c.fillText(l2, -cw / 2 + 12, -ch / 2 + 48);
+        if (l3) c.fillText(l3, -cw / 2 + 12, -ch / 2 + 72);
+        c.fillStyle = '#475569'; c.font = '700 13px "Segoe UI","Noto Sans Thai",sans-serif';
+        c.fillText('— ' + String(it.by || 'ทีม QE').slice(0, 14), -cw / 2 + 12, ch / 2 - 24);
+        c.restore();
+      });
+    }
+    stickyBoardTex.needsUpdate = true;
+  }
+
+  function updateTrophyShowcase() {
+    var allOpen = taskCache._allOpen || [];
+    var lateCount = allOpen.filter(function (t) { return t.late; }).length;
+    var greenLines = 0, freshLines = 0, totalLines = LINES.length || 24, hasTracker = (taskCache._total || 0) > 0;
+    LINES.forEach(function (b) { var st = liveStatus(b.no); if (st.level === 'green') greenLines++; if (st.fresh) freshLines++; });
+    trophyState = { hasTracker: hasTracker, freshLines: freshLines, zeroDelay: hasTracker && lateCount === 0, allGreen: greenLines === totalLines, lateCount: lateCount, openCount: allOpen.length, greenLines: greenLines, totalLines: totalLines };
+    if (trophyMeshes.delayCup) {
+      trophyMeshes.delayCup.mat.color.set(trophyState.zeroDelay ? '#facc15' : '#94a3b8');
+      trophyMeshes.delayCup.mat.emissive.set(trophyState.zeroDelay ? '#eab308' : '#1e293b');
+      trophyMeshes.delayCup.mat.emissiveIntensity = trophyState.zeroDelay ? 0.5 : 0.08;
+      trophyMeshes.delayCup.halo.visible = trophyState.zeroDelay;
+    }
+    if (trophyMeshes.oeeCup) {
+      trophyMeshes.oeeCup.mat.color.set(trophyState.allGreen ? '#10b981' : '#94a3b8');
+      trophyMeshes.oeeCup.mat.emissive.set(trophyState.allGreen ? '#059669' : '#1e293b');
+      trophyMeshes.oeeCup.mat.emissiveIntensity = trophyState.allGreen ? 0.5 : 0.08;
+      trophyMeshes.oeeCup.halo.visible = trophyState.allGreen;
+    }
+  }
+
+  function launchFirework(fx, fy, fz) {
+    if (!scene || !T || fireworks.length >= 6 || !motionOn()) return; /* without motion they would hang in the air */
+    var cols = ['#f43f5e', '#facc15', '#38bdf8', '#4ade80', '#c084fc', '#fb923c'];
+    var col = cols[Math.floor(Math.random() * cols.length)];
+    var count = 26, pos = new Float32Array(count * 3), vel = [];
+    for (var i = 0; i < count; i++) {
+      pos[i * 3] = fx; pos[i * 3 + 1] = fy; pos[i * 3 + 2] = fz;
+      var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1), sp = 5.5 + Math.random() * 6.5;
+      vel.push({ x: Math.sin(ph) * Math.cos(th) * sp, y: Math.cos(ph) * sp + 2.2, z: Math.sin(ph) * Math.sin(th) * sp });
+    }
+    var geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    var mat = new T.PointsMaterial({ color: col, map: getDotTex(), size: 1.1, transparent: true, opacity: 1, depthWrite: false, toneMapped: false });
+    var pts = new T.Points(geo, mat); scene.add(pts);
+    fireworks.push({ pts: pts, vel: vel, age: 0, maxAge: 1.85 });
+  }
+  function triggerCelebrationSalvo() {
+    playSfx('celebrate');
+    [[-16, 25, -44], [0, 30, -48], [16, 26, -45]].forEach(function (p, idx) {
+      setTimeout(function () { launchFirework(p[0], p[1], p[2]); }, idx * 240);
+    });
+    showZoneBanner('🎆 จุดพลุฉลองเหนือป้าย ▲ AISIN ให้ทีม QE Electronics!');
+  }
+  function stepFireworks(dt) {
+    for (var i = fireworks.length - 1; i >= 0; i--) {
+      var fw = fireworks[i]; fw.age += dt;
+      if (fw.age >= fw.maxAge) { scene.remove(fw.pts); disposeObj3D(fw.pts); fireworks.splice(i, 1); continue; }
+      var arr = fw.pts.geometry.attributes.position.array;
+      for (var j = 0; j < fw.vel.length; j++) {
+        fw.vel[j].y -= 6.8 * dt;
+        arr[j * 3] += fw.vel[j].x * dt; arr[j * 3 + 1] += fw.vel[j].y * dt; arr[j * 3 + 2] += fw.vel[j].z * dt;
+      }
+      fw.pts.geometry.attributes.position.needsUpdate = true;
+      fw.pts.material.opacity = Math.max(0, 1 - (fw.age / fw.maxAge));
+    }
+  }
+
+  /* ---------- 📸 Photo Mode (1-Click Clean 3D Campus PNG Capture) ---------- */
+  function captureCampusPhoto() {
+    if (!renderer || !scene || !camera) return;
+    playSfx('shutter');
+    var fl = q('#viewVOffice .vo-flash');
+    if (fl) { fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
+    try {
+      renderer.render(scene, camera);
+      var src = renderer.domElement, w = src.width || 1280, h = src.height || 720;
+      var out = D.createElement('canvas'); out.width = w; out.height = h;
+      var c = out.getContext('2d');
+      c.drawImage(src, 0, 0, w, h);
+      /* Sleek Frosted Watermark Badge in Bottom-Right Corner */
+      var padX = Math.round(w * 0.02), bw = Math.min(430, Math.round(w * 0.42)), bh = 68;
+      var bx = w - bw - padX, by = h - bh - padX;
+      c.fillStyle = 'rgba(15,23,42,0.78)'; rr2d(c, bx, by, bw, bh, 14); c.fill();
+      c.strokeStyle = 'rgba(125,211,252,0.55)'; c.lineWidth = 2; rr2d(c, bx, by, bw, bh, 14); c.stroke();
+      var onCnt = actors.filter(function (a) { return a.online; }).length;
+      var sDef = SEASON_DEFS.filter(function (s) { return s.id === seasonTheme; })[0];
+      var d = new Date(), stamp = todayYmd() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+      c.fillStyle = '#ffffff'; c.font = '800 18px "Segoe UI","Noto Sans Thai",sans-serif'; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText('📸 QE Electronics · Siam Aisin 3D Campus', bx + 16, by + 23);
+      c.fillStyle = '#bae6fd'; c.font = '600 13px "Segoe UI","Noto Sans Thai",sans-serif';
+      c.fillText(stamp + ' · ' + (sDef ? sDef.label : '') + ' · ทีมออนไลน์ ' + onCnt + ' คน', bx + 16, by + 47);
+      var url = out.toDataURL('image/png');
+      var a = D.createElement('a'); a.href = url; a.download = 'QE-VirtualOffice-' + todayYmd().replace(/-/g, '') + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.png';
+      D.body.appendChild(a); a.click(); a.remove();
+      showZoneBanner('📸 บันทึกภาพแคมปัส 3 มิติ (PNG) เรียบร้อยแล้ว!');
+    } catch (e) {
+      showZoneBanner('⚠️ ไม่สามารถจับภาพได้บนเบราว์เซอร์นี้');
+    }
+  }
+
+  /* ---------- Build Single-Row Office Desks (Benz Larger L-Desk Plain Nameplate + Team Dual Monitors + Swivel Chairs) ---------- */
+  function ensureOfficeDesks(people) {
+    if (!scene || !T) return;
+    people.forEach(function (p, idx) {
+      var dk = p.deskKey;
+      if (deskMeshes[dk]) { deskMeshes[dk].owner = p; return; }
+      var slot = deskSlotFor(idx, people.length, p.isLeader);
+      var g = new T.Group(); g.position.set(slot.x, 0.22, slot.z); g.rotation.y = slot.rotY;
+      scene.add(g);
+      addContactAO(g, 0, 0.02, 0.5, slot.isExec ? 7.6 : 5.4, 4.4, 0.5);
+
+      function bx(w, h, d, col, x, y, z, opts) {
+        var o = Object.assign({ color: col, roughness: 0.38, metalness: 0.08, envMapIntensity: 0.28 }, opts || {}), m = new T.Mesh(softBox(w, h, d, o), new T.MeshStandardMaterial(o));
+        m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
+      }
+
+      var scrW = slot.isExec ? 2.85 : 2.15, scrH = slot.isExec ? 1.55 : 1.25;
+      var secTex = makeSecondaryMonitorTex();
+      if (slot.isExec) {
+        /* Benz's larger L-shaped Rich Walnut Desk + 3 Monitors + Warm Desk Lamp + Plain "Benz" Nameplate */
+        bx(5.6, 0.15, 2.2, '#8b5229', 0, 1.18, 0, { roughness: 0.32 });
+        bx(1.9, 0.15, 3.4, '#8b5229', -2.75, 1.18, 1.5, { roughness: 0.32 });
+        bx(5.4, 1.12, 0.24, '#1e293b', 0, 0.58, -0.95);
+        bx(1.65, 1.12, 3.0, '#334155', -2.75, 0.58, 1.5);
+        bx(0.1, 0.9, 0.1, '#d97706', -3.0, 1.65, 2.4, { metalness: 0.65 });
+        var lShade = new T.Mesh(new T.ConeGeometry(0.32, 0.36, 14), new T.MeshBasicMaterial({ color: '#fde047', toneMapped: false })); lShade.position.set(-2.75, 2.05, 2.4); g.add(lShade);
+        [-1, 1].forEach(function (side) {
+          var sm = bx(1.68, 1.14, 0.09, '#0f172a', side * 2.12, 1.96, -0.35, { metalness: 0.45 }); sm.rotation.y = side * -0.35;
+          var ss = new T.Mesh(new T.PlaneGeometry(1.56, 1.0), new T.MeshBasicMaterial({ map: secTex, toneMapped: false })); ss.position.z = 0.055; sm.add(ss);
+        });
+      } else {
+        /* Team Modern Workstation with DUAL MONITORS (Main Shared + Crisp Secondary Analytics Monitor!) */
+        bx(4.4, 0.14, 1.85, '#efdfc8', 0, 1.12, 0, { roughness: 0.5 });
+        bx(0.12, 1.08, 1.5, '#8f7a64', -1.95, 0.54, 0); bx(0.12, 1.08, 1.5, '#8f7a64', 1.95, 0.54, 0);
+        var m2 = bx(1.68, 1.14, 0.09, '#0f172a', 1.48, 1.92, -0.38, { metalness: 0.45 }); m2.rotation.y = -0.32;
+        var m2Scr = new T.Mesh(new T.PlaneGeometry(1.56, 1.0), new T.MeshBasicMaterial({ map: secTex, toneMapped: false })); m2Scr.position.z = 0.055; m2.add(m2Scr);
+      }
+
+      /* Detailed 5-Star Ergonomic Swivel Chair (clickable to sit + trigger Seat Actions!) */
+      buildSwivelChair(g, 0, slot.isExec ? 2.15 : 2.0, 0, p.color || '#4f46e5', slot.isExec, { x: slot.seatX, z: slot.seatZ, yaw: slot.seatYaw, deskKey: dk, label: '🪑 เก้าอี้โต๊ะ ' + p.nick });
+
+      /* Uniform Clean Nameplate for EVERYONE (Benz plain just like teammates!) */
+      var plq = makeSignSprite('🖥️ ' + p.nick, 'rgba(15,23,42,0.92)', '#ffffff', p.color || '#6366f1', 300, 62, 3.3);
+      tapSign(plq, 'desk', dk);
+      plq.position.set(0, slot.isExec ? 3.55 : 3.2, -0.45); g.add(plq);
+
+      var kbY = slot.isExec ? 1.285 : 1.22; /* the larger desk is thicker: its keyboard used to be inside the table top */
+      bx(1.2, 0.05, 0.42, '#0f172a', slot.isExec ? 0 : -0.35, kbY, 0.42);
+      bx(0.24, 0.05, 0.34, '#334155', slot.isExec ? 0.88 : 0.55, kbY, 0.42);
+
+      var mainX = slot.isExec ? 0 : -0.62;
+      var mBezel = bx(scrW + 0.14, scrH + 0.14, 0.09, '#0f172a', mainX, 1.24 + scrH / 2 + 0.25, -0.52, { metalness: 0.45 });
+      bx(0.16, 0.46, 0.16, '#94a3b8', mainX, 1.36, -0.52, { metalness: 0.7 });
+      var sCv = D.createElement('canvas'); sCv.width = 512; sCv.height = 300;
+      var sCtx = sCv.getContext('2d'), sTex = mkTex(sCv, 0, 0, true);
+      var sFront = new T.Mesh(new T.PlaneGeometry(scrW, scrH), new T.MeshBasicMaterial({ map: sTex, toneMapped: false })); sFront.position.z = 0.055; sFront.userData = { voKind: 'desk', voRef: dk }; mBezel.add(sFront);
+      mBezel.userData = { voKind: 'desk', voRef: dk };
+      var backBadge = new T.Mesh(new T.BoxGeometry(0.42, 0.12, 0.02), new T.MeshStandardMaterial({ color: '#64748b', metalness: 0.75, roughness: 0.25 })); backBadge.position.set(0, 0.08, -0.05); mBezel.add(backBadge);
+      interactables.push(sFront, mBezel);
+
+      var decorG = new T.Group(); g.add(decorG);
+      var auraG = new T.Group(); g.add(auraG);
+      var ledAuraMat = new T.MeshBasicMaterial({ color: '#22c55e', toneMapped: false });
+      var ledBar = new T.Mesh(new T.BoxGeometry(slot.isExec ? 4.9 : 3.7, 0.08, 0.08), ledAuraMat);
+      ledBar.position.set(0, slot.isExec ? 1.18 : 1.12, slot.isExec ? 1.12 : 0.94); g.add(ledBar);
+      addCollider(slot.x - (slot.isExec ? 2.8 : 2.15), slot.x + (slot.isExec ? 2.8 : 2.15), slot.z - 1.05, slot.z + 1.05, 3);
+      deskMeshes[dk] = { group: g, slot: slot, screenCtx: sCtx, screenTex: sTex, screenMesh: sFront, decorGroup: decorG, auraGroup: auraG, ledAuraMat: ledAuraMat, auraKey: '', decorStyle: '', owner: p };
+      mergeStill(g, [decorG, auraG], [ledAuraMat], [sFront, mBezel].concat(interactables));
+      refreshDeskScreenTexture(dk);
+    });
+  }
+
+  /* Live 3D Task Aura on each Office Desk (file stack + LED aura bar synced from real Tracker tasks!) */
+  function updateDeskTaskAura(deskKey, actor) {
+    var dm = deskMeshes[deskKey]; if (!dm || !dm.auraGroup) return;
+    var openN = (actor.tasks && actor.tasks.open) || 0, lateN = (actor.tasks && actor.tasks.late) || 0;
+    var ak = openN + ':' + lateN;
+    if (dm.auraKey === ak) return; dm.auraKey = ak;
+    while (dm.auraGroup.children.length) { var ch = dm.auraGroup.children[0]; dm.auraGroup.remove(ch); disposeObj3D(ch); }
+    interactables = interactables.filter(function (m) { return !(m.userData && m.userData.voKind === 'actor-aura' && m.userData.voRef === actor.id); });
+    var col = lateN > 0 ? '#ef4444' : (openN > 0 ? '#38bdf8' : '#22c55e');
+    dm.ledAuraMat.color.set(col);
+    dm.lateCount = lateN;
+    var y = dm.slot.isExec ? 1.26 : 1.2, fx = dm.slot.isExec ? 2.15 : 1.65, fz = 0.52;
+    var stackN = Math.min(5, Math.max(0, openN));
+    for (var i = 0; i < stackN; i++) {
+      var fc = (i === stackN - 1 && lateN > 0) ? '#dc2626' : (i % 2 === 0 ? '#3b82f6' : '#cbd5e1');
+      var fMesh = new T.Mesh(new T.BoxGeometry(0.62, 0.08, 0.48), new T.MeshStandardMaterial({ color: fc, roughness: 0.45 }));
+      fMesh.position.set(fx, y + 0.04 + i * 0.085, fz); fMesh.rotation.y = (i - 1) * 0.1;
+      fMesh.userData = { voKind: 'actor-aura', voRef: actor.id }; dm.auraGroup.add(fMesh); interactables.push(fMesh);
+    }
+    if (lateN > 0) {
+      var bdg = makeSignSprite('🔥 ' + lateN + ' Delay', 'rgba(185,28,28,0.94)', '#ffffff', '#fca5a5', 200, 52, 2.0);
+      bdg.position.set(fx, y + 0.85 + stackN * 0.08, fz); dm.auraGroup.add(bdg);
+    }
+  }
+
+  function updateDeskDecor3D(deskKey, style, pet) { /* pet: a friend stands beside this desk */
+    var dm = deskMeshes[deskKey]; if (!dm) return;
+    var own = deskOf(deskKey), list = own && own.on ? fitDesk(own.it, dm.slot.isExec, !!pet && pet !== 'none') : null, key = list ? JSON.stringify([list, own.m]) : style;
+    dm.petUp = list && list.some(function (a) { return a[0] === 'bed' && a[1] === 45; }) ? 0.13 : 0;
+    if (dm.decorStyle === key) return; dm.decorStyle = key;
+    while (dm.decorGroup.children.length) { var ch0 = dm.decorGroup.children[0]; dm.decorGroup.remove(ch0); disposeObj3D(ch0); }
+    if (list) { paintDesk(dm, list, own.m); return; }
+    if (style === 'minimal') return;
+    var ex = dm.slot.isExec, p = newPen(); paintDecor(p, style, ex ? -2.2 : -1.7, ex ? 1.42 : 1.0, ex ? 1.255 : 1.19, ex ? 0.45 : 0.4); penMesh(p, dm.decorGroup, true);
+  }
+
+  /* ---------- v281: a friend beside the desk. Parts: b body, h head, t tail (each one mesh), a glass bowl for the fish ---------- */
+  function buildBuddy(id) {
+    var g = new T.Group(), fig = new T.Group(), b = newPen(), h = newPen(), t = newPen(), I = 0.014, e = { g: g, fig: fig, id: id, seed: Math.random() * 6, hopT: 0 }, i; g.add(fig);
+    function grp(x, y, z) { var o = new T.Group(); o.position.set(x, y, z); fig.add(o); return o; }
+    addContactAO(g, 0, 0.02, 0, 1.7, 1.7, 0.62);
+    if (id === 'cat' || id === 'shiba') {
+      var cat = id === 'cat', m = cat ? '#f28a2a' : '#dd9444', d = cat ? '#c45f14' : '#b36d2a', w = '#fff4e2', eye = '#2a2350';
+      paint(b, 'orb', m, [0, 0.4, -0.08], [16, 0, 0], [0.31, 0.42, 0.32], I); paint(b, 'ball', w, [0, 0.45, 0.115], [10, 0, 0], [0.2, 0.28, 0.15]);
+      [-1, 1].forEach(function (s) {
+        paint(b, 'ball', m, [s * 0.235, 0.17, 0], 0, [0.17, 0.18, 0.25], I); paint(b, limb([[s * 0.125, 0.45, 0.12, 0.09], [s * 0.125, 0.22, 0.19, 0.078], [s * 0.125, 0.07, 0.2, 0.076]], 8), m, 0, 0, 1, I);
+        paint(b, 'ball', w, [s * 0.125, 0.058, 0.235], 0, [0.09, 0.06, 0.12], I); paint(b, 'ball', w, [s * 0.26, 0.05, 0.17], 0, [0.085, 0.052, 0.13], I);
+      });
+      paint(b, 'ring', cat ? '#0ea5e9' : '#dc2626', [0, 0.71, 0.05], [80, 0, 0], [0.2, 0.2, 0.34], 0.007); paint(b, 'bead', '#facc15', [0, 0.655, 0.25], 0, 0.052, 0.007);
+      /* head, origin at the neck */
+      paint(h, 'orb', m, [0, 0.24, 0], 0, cat ? [0.36, 0.31, 0.31] : [0.35, 0.32, 0.31], I);
+      if (cat) {
+        [-1, 1].forEach(function (s) { paint(h, 'cone', m, [s * 0.21, 0.55, -0.01], [0, 0, s * -20], [0.13, 0.24, 0.085], I); paint(h, 'cone', '#f9b4a4', [s * 0.205, 0.54, 0.045], [8, 0, s * -20], [0.075, 0.16, 0.05]); });
+        [[0, 0.505, 0.156, 0.16], [-0.105, 0.478, 0.166, 0.12], [0.105, 0.478, 0.166, 0.12]].forEach(function (q) { paint(h, 'box', d, [q[0], q[1], q[2]], [34, 0, q[0] * -170], [0.036, 0.022, q[3]]); });
+        [-1, 1].forEach(function (s) { [0.27, 0.18].forEach(function (y) { paint(h, 'box', d, [s * 0.325, y, 0.105], [0, s * 62, s * -8], [0.11, 0.024, 0.02]); }); paint(b, 'box', d, [s * 0.27, 0.52, -0.1], [16, s * 80, 0], [0.2, 0.035, 0.05]); paint(b, 'box', d, [s * 0.29, 0.4, -0.12], [16, s * 82, 0], [0.18, 0.035, 0.05]); });
+        paint(h, 'ball', w, [0, 0.135, 0.245], 0, [0.14, 0.09, 0.09]); paint(h, 'bead', '#f472b6', [0, 0.195, 0.33], 0, [0.034, 0.024, 0.02]);
+        [-1, 1].forEach(function (s) { paint(h, 'ball', eye, [s * 0.145, 0.27, 0.268], [0, s * 26, 0], [0.056, 0.078, 0.028]); paint(h, 'bead', '#ffffff', [s * 0.145 - 0.014, 0.3, 0.298], 0, [0.02, 0.026, 0.012]); paint(h, limb([[s * 0.03, 0.12, 0.335, 0.009], [s * 0.065, 0.1, 0.33, 0.009], [s * 0.1, 0.118, 0.318, 0.009]], 4), eye); paint(h, limb([[s * 0.16, 0.15, 0.3, 0.006], [s * 0.42, 0.18, 0.24, 0.004]], 4), '#ffffff'); paint(h, limb([[s * 0.16, 0.125, 0.3, 0.006], [s * 0.42, 0.1, 0.24, 0.004]], 4), '#ffffff'); });
+        paint(t, limb([[0, 0, 0, 0.07], [0.1, 0.02, -0.18, 0.072], [0.3, 0.08, -0.24, 0.07], [0.44, 0.28, -0.18, 0.066], [0.4, 0.48, -0.12, 0.05]], 8, 3), m, 0, 0, 1, I); paint(t, 'ball', d, [0.395, 0.5, -0.115], 0, [0.066, 0.075, 0.066], I);
+      } else {
+        [-1, 1].forEach(function (s) { paint(h, 'cone', m, [s * 0.21, 0.55, -0.03], [0, 0, s * -12], [0.115, 0.2, 0.08], I); paint(h, 'cone', '#f6c9a8', [s * 0.207, 0.535, 0.034], [6, 0, s * -12], [0.066, 0.125, 0.05]); paint(h, 'ball', w, [s * 0.17, 0.14, 0.13], 0, [0.175, 0.15, 0.17]); paint(h, 'bead', w, [s * 0.115, 0.39, 0.225], [0, 0, s * 18], [0.052, 0.03, 0.03]); });
+        paint(h, 'ball', w, [0, 0.13, 0.27], 0, [0.135, 0.105, 0.15], 0.01); paint(h, 'ball', eye, [0, 0.2, 0.41], 0, [0.052, 0.038, 0.032]);
+        [-1, 1].forEach(function (s) { paint(h, 'ball', eye, [s * 0.145, 0.28, 0.268], [0, s * 26, 0], [0.042, 0.055, 0.028]); paint(h, 'bead', '#ffffff', [s * 0.145 - 0.01, 0.302, 0.296], 0, [0.015, 0.02, 0.012]); paint(h, limb([[0, 0.13, 0.42, 0.01], [s * 0.045, 0.095, 0.41, 0.01], [s * 0.1, 0.118, 0.375, 0.01]], 4), eye); });
+        paint(h, 'ball', '#fb7185', [0, 0.06, 0.385], [30, 0, 0], [0.045, 0.06, 0.022], 0.005);
+        paint(t, limb([[0, 0, 0, 0.09], [0, 0.16, -0.12, 0.12], [0.03, 0.34, -0.1, 0.13], [0.07, 0.4, 0.05, 0.11], [0.1, 0.3, 0.13, 0.05]], 9, 3), m, 0, 0, 1, I); paint(t, 'ball', w, [0.1, 0.3, 0.11], 0, [0.075, 0.09, 0.075]);
+      }
+      e.head = grp(0, 0.7, 0.05); e.tail = grp(0, cat ? 0.12 : 0.5, cat ? -0.34 : -0.33);
+    } else if (id === 'bot') {
+      var W1 = '#f4f6fc', V = '#6366f1';
+      paint(b, 'orb', W1, [0, 0.4, 0], 0, [0.27, 0.28, 0.23], I); paint(b, 'can', V, [0, 0.24, 0], 0, [0.2, 0.05, 0.17], 0.01); paint(b, 'cone', '#7dd3fc', [0, 0.13, 0], [180, 0, 0], [0.13, 0.16, 0.11]);
+      [['Q', -0.085], ['E', 0.095]].forEach(function (L) { GLYPH[L[0]].forEach(function (row, r) { row.split('').forEach(function (c, k) { if (c === '#') { var x = L[1] + (k - row.length / 2 + 0.5) * 0.032, y = 0.47 - r * 0.032; paint(b, 'box', V, [x, y, 0.23 * Math.sqrt(Math.max(0, 1 - Math.pow(x / 0.27, 2) - Math.pow((y - 0.4) / 0.28, 2))) + 0.004], 0, [0.034, 0.034, 0.02]); } }); }); });
+      [-1, 1].forEach(function (s) { paint(b, limb([[s * 0.25, 0.46, 0, 0.05], [s * 0.36, 0.36, 0.05, 0.045], [s * 0.35, 0.26, 0.13, 0.04]], 7, 2), V, 0, 0, 1, 0.01); paint(b, 'ball', W1, [s * 0.35, 0.24, 0.14], 0, 0.065, 0.01); });
+      paint(h, 'orb', W1, [0, 0.26, 0], 0, [0.4, 0.29, 0.3], I); paint(h, 'orb', '#1e1b4b', [0, 0.26, 0.125], 0, [0.322, 0.22, 0.2]);
+      var vz = function (x, y, r) { return [x, 0.26 + y, 0.127 + 0.2 * Math.sqrt(Math.max(0, 1 - x * x / 0.1037 - y * y / 0.0484)), r]; }; /* a point on the visor */
+      [-1, 1].forEach(function (s) { paint(h, limb([vz(s * 0.13 - 0.055, 0.0, 0.018), vz(s * 0.13, 0.055, 0.021), vz(s * 0.13 + 0.055, 0.0, 0.018)], 6, 2), '#67e8f9'); paint(h, 'can', V, [s * 0.4, 0.26, 0], [0, 0, 90], [0.1, 0.07, 0.1], 0.01); paint(h, 'bead', '#fb7185', vz(s * 0.19, -0.075, 0).slice(0, 3), [0, s * 34, 0], [0.034, 0.018, 0.012]); });
+      paint(h, limb([vz(-0.05, -0.08, 0.012), vz(0, -0.102, 0.013), vz(0.05, -0.08, 0.012)], 5, 2), '#67e8f9'); paint(h, limb([[0, 0.52, 0, 0.02], [0.02, 0.68, 0, 0.016]], 6), '#94a3b8'); paint(h, 'ball', '#facc15', [0.022, 0.72, 0], 0, 0.06, 0.01);
+      e.head = grp(0, 0.6, 0); e.float = 1;
+    } else if (id === 'fish') {
+      paint(b, 'can', '#a5703f', [0, 0.52, 0], 0, [0.4, 0.07, 0.4], I); [0, 120, 240].forEach(function (a) { var s = Math.sin(a * RAD), c = Math.cos(a * RAD); paint(b, limb([[s * 0.22, 0.5, c * 0.22, 0.045], [s * 0.33, 0.02, c * 0.33, 0.035]], 7), '#8b5a2f', 0, 0, 1, 0.011); });
+      paint(b, 'dome', '#e9d3a3', [0, 0.605, 0], 0, [0.25, 0.09, 0.25]); [[-0.12, 0.05, '#94a3b8'], [0.13, -0.06, '#f472b6'], [0.03, 0.14, '#38bdf8']].forEach(function (r) { paint(b, 'bead', r[2], [r[0], 0.675, r[1]], 0, [0.05, 0.035, 0.05]); });
+      [[-0.13, -0.09, 0.32], [-0.08, -0.13, 0.24], [0.12, -0.11, 0.26]].forEach(function (p, n) { paint(b, limb([[p[0], 0.66, p[1], 0.022], [p[0] + 0.03, 0.66 + p[2] * 0.5, p[1], 0.026], [p[0] - 0.02, 0.66 + p[2], p[1], 0.006]], 5, 2), n % 2 ? '#16a34a' : '#22c55e'); });
+      paint(b, 'ring', '#e0f2fe', [0, 1.175, 0], [90, 0, 0], [0.265, 0.265, 0.2], 0.006);
+      paint(h, 'orb', '#ff7a1a', [0, 0, 0], 0, [0.075, 0.085, 0.125], 0.009); paint(h, 'ball', '#ffd9b0', [0, -0.03, 0.02], 0, [0.06, 0.055, 0.1]);
+      [-1, 1].forEach(function (s) { paint(h, 'bead', '#ffffff', [s * 0.058, 0.02, 0.075], 0, 0.026); paint(h, 'bead', '#1e1b4b', [s * 0.074, 0.022, 0.083], 0, 0.015); paint(h, 'disc', '#ffa14f', [s * 0.09, -0.035, 0.0], [20, s * 60, s * 30], [0.05, 0.036, 1]); });
+      paint(h, 'cone', '#ffa14f', [0, 0.095, -0.01], [-24, 0, 0], [0.016, 0.09, 0.07]); [-1, 1].forEach(function (s) { paint(h, 'ball', '#ffa14f', [0, s * 0.05, -0.165], [s * -34, 0, 0], [0.014, 0.05, 0.085], 0.006); });
+      e.head = grp(0, 0.92, 0); e.swim = 1;
+      var gl = new T.Mesh(new T.SphereGeometry(0.38, 24, 14, 0, Math.PI * 2, 0.77, Math.PI - 1.2), new T.MeshToonMaterial({ color: '#9fe0ff', gradientMap: getToonGradTex(), transparent: true, opacity: 0.3, depthWrite: false })); gl.position.y = 0.91; gl.renderOrder = 1; fig.add(gl);
+    } else { /* cactus */
+      paint(b, tube([[0.36, 0.27], [0.28, 0.275], [0.275, 0.24], [0, 0.18]]), '#d9774a', 0, 0, 1, I); paint(b, 'can', '#6b4a33', [0, 0.335, 0], 0, [0.235, 0.03, 0.235]);
+      [-1, 1].forEach(function (s) { paint(b, 'bead', INK, [s * 0.075, 0.17, 0.222], 0, [0.022, 0.03, 0.014]); paint(b, 'bead', '#fda4af', [s * 0.13, 0.13, 0.19], [0, s * 34, 0], [0.026, 0.014, 0.01]); }); paint(b, limb([[-0.03, 0.135, 0.226, 0.009], [0, 0.12, 0.23, 0.009], [0.03, 0.135, 0.226, 0.009]], 4, 2), INK);
+      var green = '#3fae62', rib = tube([[0.72, 0.02], [0.69, 0.11], [0.6, 0.185], [0.42, 0.215], [0.2, 0.2], [0, 0.17]], { na: 16 });
+      paint(h, rib, green, 0, 0, 1, I); for (i = 0; i < 8; i++) { var a = i * 45 * RAD, pr = [[0.7, 0.07], [0.62, 0.17], [0.42, 0.215], [0.2, 0.2], [0.02, 0.172]]; paint(h, limb(pr.map(function (q) { return [Math.sin(a) * q[1], q[0], Math.cos(a) * q[1], 0.022]; }), 4), '#2f9150'); [0.6, 0.44, 0.28, 0.12].forEach(function (y, k) { var r = radAt([[0.72, 0.02], [0.69, 0.11], [0.6, 0.185], [0.42, 0.215], [0.2, 0.2], [0, 0.17]], y) + 0.022; paint(h, 'bead', '#fff7d6', [Math.sin(a) * r, y + (i % 2) * 0.05, Math.cos(a) * r], 0, 0.014); }); }
+      paint(h, limb([[0.19, 0.3, 0, 0.075], [0.33, 0.32, 0, 0.078], [0.36, 0.44, 0, 0.075], [0.36, 0.52, 0, 0.05]], 8, 3), green, 0, 0, 1, I); paint(h, limb([[-0.19, 0.42, 0, 0.065], [-0.31, 0.44, 0, 0.068], [-0.34, 0.54, 0, 0.064], [-0.34, 0.61, 0, 0.04]], 8, 3), green, 0, 0, 1, I);
+      for (i = 0; i < 6; i++) paint(h, 'ball', '#f472b6', [Math.sin(i * 60 * RAD) * 0.07, 0.745, Math.cos(i * 60 * RAD) * 0.07], [Math.cos(i * 60 * RAD) * 30, 0, Math.sin(i * 60 * RAD) * -30], [0.05, 0.028, 0.05], 0.006); paint(h, 'bead', '#fde047', [0, 0.765, 0], 0, [0.035, 0.03, 0.035]);
+      e.head = grp(0, 0.34, 0); e.sway = 1;
+    }
+    penMesh(b, fig, true); penMesh(h, e.head, id !== 'fish'); if (e.tail) penMesh(t, e.tail, false);
+    return e;
+  }
+
+  /* ---------- v281: the character ----------
+     Head, arms, legs and body keep the places and pivots of the earlier versions, so walking, sitting, waving and typing work as before. */
+  var TORSO = [[1.585, 0.1], [1.56, 0.22], [1.5, 0.315], [1.4, 0.372], [1.24, 0.395], [1.02, 0.405], [0.84, 0.432], [0.72, 0.45], [0.69, 0.43]];
+  var COAT = [[1.585, 0.1], [1.56, 0.23], [1.5, 0.33], [1.4, 0.388], [1.24, 0.412], [1.02, 0.424], [0.8, 0.46], [0.56, 0.52], [0.54, 0.5]]; /* reaches below the hips */
+  var LEG = [[0.05, 0.15], [-0.08, 0.152], [-0.48, 0.136], [-0.54, 0.13]], ARM = [[-0.02, 0.132], [-0.12, 0.128], [-0.42, 0.112], [-0.48, 0.104]], WIDE = [[-0.02, 0.138], [-0.12, 0.15], [-0.4, 0.196], [-0.43, 0.19]];
+  var EX = 1.1, EZ = 0.8;
+  /* a place on the body: angle from the front in degrees, height -> [x, y, z] and the turn that makes a flat piece lie on it */
+  function onBody(prof, a, y, lift) {
+    var r = radAt(prof, y) + (lift || 0), s = Math.sin(a * RAD), c = Math.cos(a * RAD);
+    return { at: [s * r * EX, y, c * r * EZ], rot: [0, Math.atan2(s * EZ, c * EX) / RAD, 0] };
+  }
+  /* Letters for the back or chest, 5 high */
+  var GLYPH = { Q: ['####', '#..#', '#..#', '#.##', '####', '...#'], E: ['###', '#..', '##.', '#..', '###'], S: ['###', '#..', '###', '..#', '###'], D: ['##.', '#.#', '#.#', '#.#', '##.'] };
+  /* What each outfit is made of. col = the picked colour. f gets { skin, col, pat(...) = coloured patch on the body, pen } */
+  var FIT = {
+    shirt: { main: function (c) { return c; }, pants: '#28324a', shoe: '#1b2233',
+      body: function (o) {
+        o.pat(-2.6, 2.6, 1.5, 0.76, lt(o.col, 0.22)); [1.36, 1.2, 1.04, 0.88].forEach(function (y) { o.dot(0, y, 0.016, '#ffffff'); });
+        o.pat(24, 46, 1.32, 1.14, lt(o.col, 0.16)); o.pat(24, 46, 1.325, 1.295, dk(o.col, 0.2), 0.02); o.collar('#ffffff'); o.belt('#111827', '#cbd5e1'); o.badge();
+      }, cuff: function (c) { return lt(c, 0.45); } },
+    shop: { main: function (c) { return c; }, pants: '#263043', shoe: '#1b2233',
+      body: function (o) {
+        var d = dk(o.col, 0.42); o.pat(-180, 180, 1.53, 1.37, d); o.pat(-180, 180, 0.8, 0.69, d); o.pat(-1.6, 1.6, 1.5, 0.7, '#e2e8f0', 0.02);
+        [-1, 1].forEach(function (s) { o.pat(s > 0 ? 15 : -43, s > 0 ? 43 : -15, 1.3, 1.1, dk(o.col, 0.16)); o.pat(s > 0 ? 14 : -44, s > 0 ? 44 : -14, 1.32, 1.255, d, 0.02); });
+        o.pat(-41, -17, 1.365, 1.315, '#ffffff', 0.026); o.stick(34, 1.33, '#facc15'); o.stick(28, 1.325, '#ffffff'); o.collar(d); o.word('QE', 180, 1.27, 11, 0.056, '#ffffff'); o.pat(134, 226, 0.95, 0.915, '#f1f5f9');
+      }, cuff: function (c) { return dk(c, 0.42); }, band: '#f1f5f9' },
+    polo: { main: function (c) { return c; }, pants: '#5a5347', shoe: '#f1f5f9', sole: '#94a3b8', short: 1,
+      body: function (o) {
+        o.pat(-3.4, 3.4, 1.5, 1.24, '#ffffff'); [1.4, 1.3].forEach(function (y) { o.dot(0, y, 0.015, dk(o.col, 0.3)); });
+        [-1, 1].forEach(function (s) { o.pat(s > 0 ? 76 : -88, s > 0 ? 88 : -76, 1.42, 0.69, '#ffffff'); }); o.dot(30, 1.28, 0.052, '#ffffff'); o.dot(30, 1.28, 0.028, o.col, 0.5); o.collar('#ffffff'); o.word('QE', 180, 1.24, 9, 0.046, '#ffffff');
+      }, cuff: function () { return '#ffffff'; } },
+    esd: { main: function () { return '#eef4fa'; }, prof: COAT, pants: '#3a465c', shoe: '#f8fafc', sole: null,
+      body: function (o) {
+        for (var a = -165; a < 180; a += 30) o.pat(a - 0.9, a + 0.9, 1.44, 0.56, '#b9c8dc'); [1.32, 1.12, 0.92, 0.72].forEach(function (y) { o.pat(-180, 180, y, y - 0.014, '#b9c8dc'); });
+        o.pat(-4, 4, 1.5, 0.56, '#ffffff', 0.018); [1.38, 1.2, 1.02, 0.84, 0.66].forEach(function (y) { o.dot(0, y, 0.022, o.col); }); o.pat(-180, 180, 0.6, 0.55, o.col, 0.024); o.collar(o.col);
+        o.pat(19, 45, 1.31, 1.12, '#ffffff', 0.02); o.pat(19, 45, 1.32, 1.28, o.col, 0.026); o.word('ESD', 180, 1.26, 9, 0.046, dk(o.col, 0.1)); o.badge(-30);
+      }, cuff: function (c) { return c; }, sleeve: '#eef4fa' },
+    suit: { main: function () { return '#2b3550'; }, pants: '#2b3550', shoe: '#0f1420', sole: '#0f1420',
+      body: function (o) {
+        var v = function (t) { return 24 * (1 - t); }; o.fan(function (t) { return -v(t); }, v, 1.53, 1.0, '#ffffff'); o.fan(function (t) { return -3.4 - 3 * Math.sin(t * 2.2); }, function (t) { return 3.4 + 3 * Math.sin(t * 2.2); }, 1.47, 1.03, o.col, 0.02);
+        o.dot(0, 1.475, 0.045, dk(o.col, 0.15), 0.6);
+        [-1, 1].forEach(function (s) { var a = function (t) { return s * (v(t) + (s > 0 ? 0 : 13 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.86 + 0.42))); }, b = function (t) { return s * (v(t) + (s > 0 ? 13 * Math.sin(Math.min(1, t * 1.25) * Math.PI * 0.86 + 0.42) : 0)); }; o.fan(a, b, 1.53, 1.0, '#1b2338', 0.022); });
+        [0.94, 0.82].forEach(function (y) { o.dot(2, y, 0.024, '#0f1420'); }); o.fan(function (t) { return 34 + 3 * t; }, function (t) { return 46 - 3 * t; }, 1.3, 1.235, o.col); o.collar('#ffffff', 1);
+      }, cuff: function () { return '#ffffff'; }, sleeve: '#2b3550' },
+    hawaii: { main: function (c) { return c; }, pants: '#d9c7a2', shoe: '#f8fafc', sole: '#c08457', short: 1,
+      body: function (o) {
+        var v = function (t) { return 17 * (1 - t); }; o.fan(function (t) { return -v(t); }, v, 1.55, 1.3, o.skin); o.pat(-1, 1, 1.3, 0.7, dk(o.col, 0.25));
+        [[26, 1.16, 0], [-28, 0.9, 1], [12, 0.84, 2], [-52, 1.24, 2], [58, 0.92, 1], [96, 1.22, 0], [80, 0.8, 2], [-88, 0.94, 0], [-118, 1.26, 1], [128, 0.98, 2], [152, 1.28, 1], [180, 0.92, 0], [-150, 0.86, 2], [-168, 1.3, 2], [205, 1.12, 1]].forEach(function (f) { o.flower(f[0], f[1], 0.062, ['#ffffff', '#fde047', '#fb7185'][f[2]]); });
+        o.collar(lt(o.col, 0.22), 2);
+        for (var i = 0; i < 16; i++) { var w = i / 16 * Math.PI * 2, fr = (1 + Math.cos(w)) / 2; o.ball([Math.sin(w) * (0.3 + fr * 0.03), 1.52 - fr * 0.26, Math.cos(w) * 0.27 + fr * 0.09], 0.066, ['#fb7185', '#ffffff', '#fde047', '#c084fc'][i % 4]); }
+      }, cuff: function (c) { return lt(c, 0.22); } },
+    happi: { main: function (c) { return c; }, prof: COAT, pants: '#f1f5f9', shoe: '#1f2937', wide: 1,
+      body: function (o) {
+        var d = dk(o.col, 0.5), i, v = function (t) { return 20 * (1 - Math.min(1, t * 1.9)); }; o.fan(function (t) { return -v(t) - 1; }, function (t) { return v(t) + 1; }, 1.55, 0.55, '#f8fafc', 0.01);
+        [-1, 1].forEach(function (s) { [[0, 14, '#ffffff', 0.016], [2.2, 11.8, d, 0.022]].forEach(function (b) { var p = function (t) { return s * (v(t) + b[0]); }, q = function (t) { return s * (v(t) + b[1]); }; o.fan(s > 0 ? p : q, s > 0 ? q : p, 1.55, 0.55, b[2], b[3]); }); });
+        for (i = 1; i < 12; i++) (function (a) { o.fan(function (t) { return a - 13 * t; }, function (t) { return a + 13 * t; }, 0.7, 0.57, '#ffffff', 0.012); })(i * 30);
+        o.pat(-180, 180, 0.98, 0.86, '#ffffff', 0.03); o.ball([0.16, 0.92, 0.42], 0.05, '#ffffff'); o.disc(180, 1.24, 0.19, '#ffffff'); o.word('QE', 180, 1.245, 6.6, 0.036, '#dc2626', 0.02);
+      }, cuff: function () { return '#ffffff'; } },
+    santa: { main: function () { return '#cf1f2e'; }, pants: '#cf1f2e', shoe: '#1a1a22', sole: '#2b2b36', boot: 1,
+      body: function (o) {
+        o.pat(-6, 6, 1.5, 0.7, '#ffffff', 0.025); o.pat(-180, 180, 0.78, 0.66, '#ffffff', 0.035); o.pat(-180, 180, 1.0, 0.89, '#17171f', 0.03); o.box([0, 0.945, 0.36], [0.17, 0.15, 0.04], '#facc15'); o.box([0, 0.945, 0.375], [0.095, 0.075, 0.035], '#17171f');
+        o.fur([0, 1.52, 0], [1, 1, 0.82], 0.31, 0.088, 13);
+      }, cuff: function () { return '#ffffff'; }, fur: 1, sleeve: '#cf1f2e' }
+  };
+  /* Hair edges: front = [angle, degrees down from the crown] from the left temple to the right one, side = from the right temple to the back (mirrored) */
+  var EAR = [[72, 90], [79, 95], [84, 80], [97, 78], [104, 96]], NAPE = [[116, 112], [126, 106], [137, 117], [148, 109], [160, 120], [170, 112], [180, 121]];
+  function edge(front, side) { var l = side.slice().reverse().filter(function (p) { return p[0] < 180; }).map(function (p) { return [-p[0], p[1]]; }); return [[-180, side[side.length - 1][1]]].concat(l, front, side.filter(function (p) { return p[0] < 180; })); }
+  function strands(n, k) { return function (a, th, t) { return 0.016 + k * t * Math.abs(Math.cos(a * RAD * n / 2)); }; }
+  var HAIR = {
+    part: { line: edge([[-62, 74], [-52, 62], [-40, 44], [-30, 40], [-22, 54], [-10, 62], [0, 56], [10, 66], [22, 59], [33, 69], [44, 61], [55, 74], [63, 70]], EAR.concat(NAPE)), puff: function (a, th, t) { return 0.02 + 0.035 * t * Math.abs(Math.cos((a + 8) * RAD * 7)) + 0.03 * Math.sin(Math.min(1, t * 1.2) * Math.PI) * (a > -30 && a < 90 ? 1 : 0.35); } },
+    spiky: { line: edge([[-62, 73], [-52, 58], [-42, 67], [-31, 52], [-20, 65], [-9, 50], [3, 63], [14, 50], [26, 66], [38, 53], [50, 68], [61, 60]], EAR.concat(NAPE)), puff: strands(14, 0.03),
+      top: function (o) { [[-46, 44, 0.2, 0.02], [-16, 38, 0.25, 0.08], [15, 40, 0.21, 0.16], [46, 46, 0.18, 0.16], [-80, 24, 0.25, 0.04], [0, 10, 0.26, 0.16], [80, 28, 0.22, 0.16], [-128, 42, 0.22, 0], [180, 36, 0.24, 0.1], [128, 44, 0.2, 0.12]].forEach(function (s) { o.spike(s[0], s[1], s[2], 0.17, s[3]); }); } },
+    neat: { line: edge([[-62, 74], [-52, 60], [-42, 50], [-32, 43], [-24, 50], [-12, 55], [0, 52], [12, 57], [24, 54], [36, 59], [48, 57], [56, 66], [63, 73]], EAR.concat(NAPE)), shine: 34, puff: function (a, th, t) { return 0.02 + (0.055 + (a > -34 && a < 90 ? 0.035 : 0)) * Math.sin(Math.min(1, t) * Math.PI * 0.82) * Math.max(0.25, Math.cos(a * RAD * 0.8)) + 0.014 * Math.abs(Math.sin(a * RAD * 7)) * t; } },
+    undercut: { base: 1, line: edge([[-66, 56], [-52, 50], [-40, 42], [-26, 55], [-12, 46], [2, 57], [16, 47], [30, 56], [44, 46], [56, 54], [68, 52]], [[82, 48], [94, 57], [106, 51], [120, 62], [134, 55], [150, 68], [166, 60], [180, 74]]), puff: function (a, th, t) { return 0.022 + (0.05 * Math.sin(Math.min(1, t) * Math.PI) + 0.085 * Math.sqrt(Math.min(1, t))) * (0.28 + 0.72 * Math.max(0, Math.cos(a * RAD * 0.7))); }, shine: 30 },
+    curly: { line: edge([[-62, 76], [0, 58], [62, 76]], [[72, 92], [98, 98], [130, 110], [180, 112]]), shine: 0, flat: 1,
+      fat: 0.22, side: function (o, cover) { [[93, 93, 0.16, [-92, 92, -118, 118, -146, 146, 176], 1], [55, 60, 0.17, [-54, -27, 0, 27, 54]], [72, 76, 0.17, [-80, 80]], [62, 62, 0.19, [-100, 100, -132, 132, -164, 164]], [30, 30, 0.21, [-20, 40, 100, 160, -140, -80]]].forEach(function (w, i) { if (cover && i) return; w[3].forEach(function (a, n) { o.lump(a, n % 2 ? w[1] - 5 : w[0], w[2] * (1 + (n % 3) * 0.06), !w[4]); }); }); } },
+    buzz: { line: edge([[-64, 78], [-58, 62], [-46, 55], [-20, 53], [0, 54], [20, 53], [46, 55], [58, 62], [64, 78]], EAR.concat([[118, 108], [150, 112], [180, 113]])), r: 0.556, tint: 0.2, shine: 0 },
+    bob: { line: edge([[-64, 82], [-54, 66], [-40, 63], [-26, 66], [-13, 62], [0, 66], [13, 62], [26, 66], [40, 63], [54, 66], [64, 82]], [[70, 122], [80, 119], [92, 128], [104, 122], [118, 130], [132, 123], [146, 131], [162, 124], [180, 131]]), puff: function (a, th, t) { return 0.02 + 0.075 * t * t * (Math.abs(a) > 60 ? 1 : 0.35) + 0.012 * Math.abs(Math.cos(a * RAD * 7)) * t; } },
+    pony: { line: edge([[-64, 80], [-54, 62], [-42, 66], [-28, 56], [-14, 63], [0, 54], [14, 63], [28, 56], [42, 66], [54, 62], [64, 80]], [[70, 104], [76, 100], [84, 80], [97, 78], [106, 92], [120, 98], [150, 104], [180, 105]]), puff: strands(12, 0.02),
+      side: function (o, cover) { var d = cover ? -0.3 : 0; o.lock([[0, 0.28 + d, -0.5, 0.11], [0, 0.34 + d, -0.68, 0.14], [0, 0.2 + d, -0.86, 0.18], [0, -0.12 + d, -0.88, 0.165], [0, -0.42 + d, -0.8, 0.1], [0, -0.6 + d, -0.7, 0.012]]); o.tie([0, 0.315 + d, -0.6], [-22, 0, 0], 0.125); }, shine: 38 },
+    bun: { shine: 33, line: edge([[-64, 86], [-56, 66], [-40, 53], [-28, 47], [-14, 50], [0, 45], [14, 50], [28, 47], [40, 53], [56, 66], [64, 86]], [[70, 102], [76, 98], [84, 80], [97, 78], [106, 92], [120, 98], [150, 104], [180, 105]]), puff: function (a, th, t) { return 0.016 + 0.012 * Math.abs(Math.sin(a * RAD * 6)) * t; },
+      top: function (o) { o.knob([0, 0.66, -0.16], 0.23); o.tie([0, 0.53, -0.13], [104, 0, 0], 0.15); } },
+    twin: { line: edge([[-64, 82], [-54, 64], [-41, 67], [-28, 60], [-14, 66], [0, 58], [14, 66], [28, 60], [41, 67], [54, 64], [64, 82]], [[70, 104], [76, 100], [84, 80], [97, 78], [106, 92], [120, 98], [150, 104], [180, 105]]), puff: strands(12, 0.02),
+      side: function (o) { [-1, 1].forEach(function (s) { o.lock([[s * 0.48, 0.24, -0.16, 0.1], [s * 0.66, 0.24, -0.18, 0.14], [s * 0.78, 0.02, -0.18, 0.155], [s * 0.78, -0.26, -0.16, 0.13], [s * 0.72, -0.5, -0.12, 0.07], [s * 0.67, -0.62, -0.1, 0.015]]); o.tie([s * 0.56, 0.24, -0.17], [0, 90, 0], 0.115); }); } },
+    long: { line: edge([[-66, 86], [-56, 68], [-44, 61], [-30, 65], [-15, 60], [0, 65], [15, 60], [30, 65], [44, 61], [56, 68], [66, 86]], [[70, 116], [86, 124], [120, 128], [180, 130]]), puff: function (a, th, t) { return 0.02 + 0.05 * t * (Math.abs(a) > 60 ? 1 : 0.4) + 0.012 * Math.abs(Math.cos(a * RAD * 7)) * t; },
+      side: function (o) { [-100, -132, -160, 180, 160, 132, 100].forEach(function (a, i) { var s = Math.sin(a * RAD), c = Math.cos(a * RAD), e = Math.abs(i - 3), l = e === 3 ? 0.62 : e === 2 ? 0.86 : 0.98 + (i % 2) * 0.05; o.lock([[s * 0.5, -0.1, c * 0.5, 0.15], [s * 0.57, -0.4, c * 0.54, 0.165], [s * 0.55, -0.4 - (l - 0.4) * 0.6, c * 0.52, 0.12], [s * 0.52, -l, c * 0.5, 0.02]]); }); } },
+    braid: { line: edge([[-64, 80], [-55, 66], [-44, 58], [-32, 48], [-22, 54], [-8, 61], [6, 56], [20, 64], [34, 58], [46, 68], [56, 62], [64, 82]], [[70, 106], [76, 102], [84, 80], [97, 78], [106, 94], [130, 108], [180, 110]]), puff: strands(12, 0.02),
+      side: function (o) { [[0.4, -0.32, -0.16, 0.15], [0.5, -0.46, 0.02, 0.145], [0.52, -0.62, 0.17, 0.135], [0.5, -0.78, 0.27, 0.125], [0.47, -0.92, 0.32, 0.11]].forEach(function (b) { o.knob([b[0], b[1], b[2]], b[3], 0.8); }); o.tie([0.46, -1.0, 0.335], [84, 0, 0], 0.07); o.knob([0.455, -1.08, 0.34], 0.07, 1.2); } }
+  };
+  function hairOf(id) { return HAIR[id] || HAIR.part; }
+
+  /* Everything on the head. pens: base = always there, top = hidden under a safety helmet */
+  function paintHead(base, top, lk) {
+    var hs = hairOf(lk.hairStyle), hc = lk.hairCol || '#1e293b', skin = skinTone(lk.skin), own = lk.hat || 'none', cover = own === 'cap' || own === 'helmet' || own === 'santa';
+    if (hs.tint) hc = mixHex(hc, skin, hs.tint);
+    var lo = lin(dk(hc, 0.3)), hi = lin(lt(hc, 0.07)), hg = function (y) { var t = Math.max(0, Math.min(1, (y + 0.62) / 1.1)); return [lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t, lo[2] + (hi[2] - lo[2]) * t]; };
+    var R = hs.r || 0.585, puff = hs.puff || function () { return 0; };
+    function onHead(a, th, r) { var s = Math.sin(th * RAD); return [Math.sin(a * RAD) * s * r, Math.cos(th * RAD) * r, Math.cos(a * RAD) * s * r]; }
+    var o = {
+      lock: function (pts) { paint(base, limb(pts, 9, 3), hg, 0, 0, 1, 0.014); },
+      tie: function (at, rot, r) { paint(top === base ? base : base, 'ring', lk.shirt || '#4f46e5', at, rot, [r, r, r * 2.2], 0.008); },
+      knob: function (at, r, sy) { paint(base, 'ball', hg, at, 0, [r, r * (sy || 1), r], 0.014); },
+      lump: function (a, th, r, up) { paint(up ? top : base, 'lump', hg, onHead(a, th, 0.56), 0, r, 0.012); },
+      spike: function (a, th, len, r, tilt) { /* grows out of the head and bends up */
+        var b = onHead(a, th, 0.5), u = onHead(a, th, 1), d = [u[0] * 0.8 + (tilt || 0), u[1] * 0.8 + 0.35, u[2] * 0.8 - 0.1], q = function (k, up, w) { return [b[0] + d[0] * k, b[1] + d[1] * k + up, b[2] + d[2] * k, w]; };
+        paint(top, limb([q(0, 0, r), q(len * 0.55, 0.01, r * 0.72), q(len, 0.05, 0.012)], 8, 2), hg, 0, 0, 1, 0.014);
+      }
+    };
+    paint(base, 'skull', null, 0, 0, 0.54, 0.02); /* line round the head; the face itself is a mesh with a picture */
+    [-1, 1].forEach(function (s) { paint(base, 'lump', skin, [s * 0.525, -0.05, -0.01], 0, [0.075, 0.115, 0.095], 0.012); paint(base, 'disc', mixHex(skin, '#e07a5f', 0.35), [s * 0.604, -0.05, 0], [0, s * 90, 0], [0.045, 0.062, 1]); });
+    if (hs.base) paint(base, shell(HAIR.buzz.line, { r: 0.556 }), mixHex(hc, skin, 0.22), 0, 0, 1, 0.008);
+    paint(base, shell(hs.line, { r: R, puff: puff, m: hs.m, da: hs.da, flat: hs.flat }), hg, 0, 0, 1, hs.ink || 0.016);
+    if (hs.shine !== 0 && !cover) paint(base, shineGeo(R, puff, hs.shine || 40), lt(hc, 0.26));
+    if (hs.side) hs.side(o, cover);
+    if (hs.top && !cover) { o.knob = function (at, r) { paint(top, 'ball', hg, at, 0, r, 0.014); }; o.tie = function (at, rot, r) { paint(top, 'ring', lk.shirt || '#4f46e5', at, rot, [r, r, r * 2.2], 0.008); }; hs.top(o); }
+    if (lk.glasses) paintGlasses(top, '#232b3f', 0.155, 0.13);
+    paintHat(top, own, lk);
+    if (lk.focusHeadset && own !== 'headset') paintHat(top, 'headset', lk);
+  }
+  function shineGeo(R, puff, at) { /* the light ring that makes hair look glossy: smooth above, strands below */
+    var p = [], n = [], idx = [], i, k, N = 24;
+    for (i = 0; i <= N; i++) { var a = -72 + 144 * i / N, e = Math.pow(Math.sin(Math.PI * i / N), 0.7); for (k = 0; k < 2; k++) { var th = at + (k ? (i % 2 ? 5.4 : 2.2) : -2.6) * e, r = R + puff(a, th, th / 62) + 0.012, s = Math.sin(th * RAD), v = [Math.sin(a * RAD) * s, Math.cos(th * RAD), Math.cos(a * RAD) * s]; p.push(v[0] * r, v[1] * r, v[2] * r); n.push(v[0], v[1], v[2]); } }
+    for (i = 0; i < N; i++) { k = i * 2; idx.push(k, k + 1, k + 3, k, k + 3, k + 2); }
+    return makeGeo(p, n, idx);
+  }
+  function paintGlasses(pen, col, rx, ry, side) {
+    [-1, 1].forEach(function (s) {
+      paint(pen, 'ring', col, [s * 0.232, -0.035, 0.535], [0, s * 25, 0], [rx, ry, side ? 0.3 : 0.16]);
+      paint(pen, limb([[s * 0.385, -0.01, 0.482, side ? 0.034 : 0.017], [s * 0.505, 0, 0.27, side ? 0.034 : 0.017], [s * 0.565, 0, 0.02, 0.016]], 5), col);
+    });
+    paint(pen, 'box', col, [0, -0.02, 0.588], 0, [0.13, 0.028, 0.028]);
+  }
+  function paintHat(pen, id, lk) {
+    var c = lk.shirt || '#4f46e5', i, fat = 1 + (hairOf(lk.hairStyle).fat || 0);
+    if (id === 'cap') {
+      paint(pen, 'dome', c, [0, 0.17, -0.01], [-4, 0, 0], [0.655, 0.5, 0.67], 0.016); paint(pen, 'can', dk(c, 0.22), [0, 0.19, 0.6], [9, 0, 0], [0.37, 0.035, 0.32], 0.012);
+      paint(pen, 'can', dk(c, 0.22), [0, 0.19, -0.01], [-4, 0, 0], [0.662, 0.05, 0.677]); paint(pen, 'bead', dk(c, 0.22), [0, 0.67, -0.03], 0, [0.05, 0.03, 0.05]); paint(pen, 'can', '#ffffff', [0, 0.4, 0.585], [62, 0, 0], [0.115, 0.03, 0.09], 0.008); paint(pen, 'box', c, [0, 0.41, 0.603], [-28, 0, 0], [0.1, 0.034, 0.02]);
+    } else if (id === 'helmet') {
+      paint(pen, 'dome', '#fbbf24', [0, 0.16, -0.01], 0, [0.675, 0.56, 0.71], 0.016); paint(pen, 'can', '#f59e0b', [0, 0.17, 0.015], 0, [0.715, 0.05, 0.765], 0.014); paint(pen, 'can', '#f59e0b', [0, 0.175, 0.62], [7, 0, 0], [0.36, 0.036, 0.27], 0.012);
+      [-0.17, 0, 0.17].forEach(function (x) { var pts = []; for (i = 0; i <= 8; i++) { var w = (28 + 124 * i / 8) * RAD, k = Math.sqrt(1 - x * x / 0.4556); pts.push([x, 0.16 + Math.sin(w) * 0.565 * k, -0.01 + Math.cos(w) * 0.715 * k, i === 0 || i === 8 ? 0.012 : 0.036]); } paint(pen, limb(pts, 6), '#fcd34d'); });
+      paint(pen, 'can', '#ffffff', [0, 0.36, 0.655], [68, 0, 0], [0.1, 0.03, 0.1], 0.007); paint(pen, 'box', '#16a34a', [0, 0.366, 0.672], [-22, 0, 0], [0.115, 0.036, 0.02]); paint(pen, 'box', '#16a34a', [0, 0.366, 0.672], [-22, 0, 0], [0.036, 0.115, 0.02]);
+      [-1, 1].forEach(function (s) { paint(pen, limb([[s * 0.6, 0.18, 0.06, 0.015], [s * 0.545, -0.12, 0.1, 0.015], [s * 0.41, -0.375, 0.13, 0.015], [s * 0.2, -0.51, 0.15, 0.015], [0, -0.55, 0.155, 0.015]], 4, 2), '#334155'); });
+    } else if (id === 'headset') {
+      paint(pen, new T.TorusGeometry(0.655, 0.04, 6, 18, Math.PI), '#334155', [0, 0.02, 0], 0, [fat > 1 ? 1.08 : 1, fat, 1], 0.01);
+      [-1, 1].forEach(function (s) { paint(pen, 'can', '#4f46e5', [s * 0.62 * (fat > 1 ? 1.1 : 1), -0.03, 0], [0, 0, 90], [0.165, 0.1, 0.165], 0.012); paint(pen, 'can', '#c7d2fe', [s * 0.678 * (fat > 1 ? 1.1 : 1), -0.03, 0], [0, 0, 90], [0.1, 0.02, 0.1]); });
+      paint(pen, limb([[-0.64, -0.12, 0.08, 0.016], [-0.58, -0.28, 0.3, 0.016], [-0.36, -0.33, 0.52, 0.016], [-0.2, -0.32, 0.585, 0.02]], 5), '#334155'); paint(pen, 'bead', '#4f46e5', [-0.17, -0.315, 0.59], 0, [0.05, 0.036, 0.036], 0.006);
+    } else if (id === 'santa') {
+      paint(pen, limb([[0, 0.17, -0.01, 0.62], [0, 0.42, -0.02, 0.56], [0.05, 0.66, -0.04, 0.38], [0.2, 0.86, -0.08, 0.24], [0.44, 0.88, -0.1, 0.14], [0.62, 0.68, -0.1, 0.08]], 14), '#cf1f2e', 0, 0, 1, 0.016);
+      paint(pen, fur(0.61, 0.118, 17), '#ffffff', [0, 0.2, 0], 0, 1, 0.012);
+      paint(pen, 'ball', '#ffffff', [0.655, 0.58, -0.1], 0, 0.13, 0.012);
+    } else if (id === 'band') {
+      paint(pen, tube([[0.31, 0.545], [0.255, 0.575], [0.2, 0.592]], { ex: 1.045 * fat, ez: 1.06 * fat }), '#ffffff', 0, 0, 1, 0.012); paint(pen, 'disc', '#dc2626', [0, 0.256, 0.62 * fat], [-22, 0, 0], 0.046);
+      paint(pen, 'bead', '#ffffff', [0, 0.25, -0.65 * fat], 0, [0.085, 0.06, 0.055], 0.01); [-1, 1].forEach(function (s) { paint(pen, limb([[s * 0.04, 0.24, -0.66 * fat, 0.03], [s * 0.15, 0.1, -0.73 * fat, 0.05], [s * 0.22, -0.1, -0.7 * fat, 0.045]], 6), '#ffffff', 0, 0, 1, 0.01); });
+    }
+  }
+  function paintGear(pen) { paintHat(pen, 'helmet', {}); paintGlasses(pen, '#38bdf8', 0.18, 0.135, 1); }
+
+  function paintProp(pen, id) {
+    if (id === 'mug') {
+      paint(pen, 'can', '#ffffff', [0, -0.64, 0.16], 0, [0.115, 0.21, 0.115], 0.012); paint(pen, 'can', '#6b3f1d', [0, -0.532, 0.16], 0, [0.095, 0.012, 0.095]); paint(pen, 'can', '#4f46e5', [0, -0.65, 0.16], 0, [0.118, 0.05, 0.118]); paint(pen, 'ring', '#ffffff', [0.14, -0.64, 0.16], 0, [0.062, 0.07, 0.12], 0.008);
+    } else if (id === 'clip') {
+      paint(pen, 'box', '#b8733a', [0, -0.6, 0.17], [-14, 0, 0], [0.38, 0.5, 0.035], 0.012); paint(pen, 'box', '#ffffff', [0, -0.62, 0.196], [-14, 0, 0], [0.31, 0.4, 0.014]); paint(pen, 'box', '#94a3b8', [0, -0.375, 0.135], [-14, 0, 0], [0.16, 0.06, 0.05], 0.008);
+      [0, 1, 2, 3].forEach(function (i) { paint(pen, 'box', i === 1 ? '#16a34a' : '#94a3b8', [-0.02, -0.5 - i * 0.075, 0.179 + i * 0.0187], [-14, 0, 0], [0.22, 0.018, 0.012]); });
+    } else if (id === 'tab') {
+      paint(pen, 'box', '#1b2233', [0, -0.6, 0.18], [-14, 0, 0], [0.4, 0.5, 0.035], 0.012); paint(pen, 'box', '#38bdf8', [0, -0.6, 0.2], [-14, 0, 0], [0.34, 0.42, 0.012]);
+      [[-0.1, 0.1], [0, 0.18], [0.1, 0.26]].forEach(function (b) { paint(pen, 'box', '#ffffff', [b[0], -0.72 + b[1] / 2, 0.232 - b[1] * 0.12], [-14, 0, 0], [0.06, b[1], 0.012]); });
+    } else if (id === 'pizza') {
+      paint(pen, new T.CylinderGeometry(0.24, 0.24, 0.05, 3), '#fbbf24', [0, -0.6, 0.22], [38, 0, 0], [1, 1, 1.25], 0.012); paint(pen, 'bead', '#c2773a', [0, -0.68, 0.12], 0, [0.23, 0.055, 0.055], 0.01); [[-0.07, 0.02], [0.075, 0.04], [0, 0.17]].forEach(function (d) { paint(pen, 'bead', '#dc2626', [d[0], -0.635 + d[1] * 0.62 + 0.03, 0.185 + d[1] * 0.79], [38, 0, 0], [0.045, 0.018, 0.045]); });
+    }
+  }
+
+  function faceMesh(tex, parent) {
+    var m = new T.Mesh(unit('skull').clone().scale(0.54, 0.54, 0.54), new T.MeshToonMaterial({ map: tex, gradientMap: getToonGradTex(), emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.26 }));
+    m.rotation.y = -Math.PI / 2; parent.add(m); return m;
+  }
+  /* handRaised null = never needs the hand sign (people of the QC room) */
+  function buildAvatarMesh3D(lk, sitting, handRaised) {
+    var g = new T.Group(), body = new T.Group(); g.add(body);
+    var fit = FIT[lk.outfit] || FIT.shirt, col = lk.shirt || '#4f46e5', main = fit.main(col), prof = fit.prof || TORSO, skin = skinTone(lk.skin), sleeve = fit.sleeve || main, INKW = 0.016;
+    addContactAO(g, 0, 0.02, 0, 2.1, 2.1, 0.72);
+    var haloMat = new T.MeshBasicMaterial({ color: '#22c55e', side: T.DoubleSide, transparent: true, opacity: 0.65, toneMapped: false });
+    var halo = new T.Mesh(new T.RingGeometry(0.64, 0.98, 36), haloMat); halo.rotation.x = -Math.PI / 2; halo.position.y = 0.04; g.add(halo);
+
+    /* Body */
+    var bp = newPen(), o = {
+      skin: skin, col: col,
+      pat: function (a0, a1, y0, y1, c, lift) { paint(bp, tube(prof, { ex: EX, ez: EZ, a0: a0, a1: a1, y0: y0, y1: y1, lift: lift || 0.012 }), c); },
+      fan: function (a0, a1, y0, y1, c, lift) { paint(bp, tube(prof, { ex: EX, ez: EZ, a0: a0, a1: a1, y0: y0, y1: y1, lift: lift || 0.012, na: 3, ny: Math.max(3, Math.ceil((y0 - y1) * 15)) }), c); },
+      dot: function (a, y, r, c, up) { var q = onBody(prof, a, y, 0.026 + (up || 0) * 0.02); paint(bp, 'disc', c, q.at, q.rot, r); },
+      disc: function (a, y, r, c) { var w = r / (radAt(prof, y) * EX) / RAD, h = function (t) { return Math.sqrt(Math.max(0, 1 - Math.pow(1 - 2 * t, 2))) * w; }; paint(bp, tube(prof, { ex: EX, ez: EZ, a0: function (t) { return a - h(t); }, a1: function (t) { return a + h(t); }, y0: y + r, y1: y - r, lift: 0.014, na: 4, ny: 14 }), c); },
+      flower: function (a, y, r, c) { var q = onBody(prof, a, y, 0.014), i, s = Math.sin(q.rot[1] * RAD), cc = Math.cos(q.rot[1] * RAD); for (i = 0; i < 5; i++) { var w = i * 72 * RAD + a, u = Math.cos(w) * r * 0.72, v = Math.sin(w) * r * 0.72; paint(bp, 'disc', c, [q.at[0] + u * cc, q.at[1] + v, q.at[2] - u * s], q.rot, r * 0.56); } paint(bp, 'disc', '#f59e0b', [q.at[0] + s * 0.006, q.at[1], q.at[2] + cc * 0.006], q.rot, r * 0.36); },
+      ball: function (at, r, c) { paint(bp, 'bead', c, at, 0, r, 0.009); },
+      fur: function (at, size, R, r, n) { paint(bp, fur(R, r, n), '#ffffff', at, 0, size, 0.01); },
+      box: function (at, size, c) { paint(bp, 'box', c, at, 0, size); },
+      stick: function (a, y, c) { var q = onBody(prof, a, y, 0.02); paint(bp, 'box', c, q.at, q.rot, [0.02, 0.09, 0.02]); },
+      word: function (w, a, y, da, dy, c, lift) { /* read from outside: left to right = growing angle seen from the front, falling seen from the back */
+        var cw = da / 2.6, wd = 0, x = 0; w.split('').forEach(function (ch) { wd += GLYPH[ch][0].length + 1; }); w.split('').forEach(function (ch) { var at = x - (wd - 1) / 2; x += GLYPH[ch][0].length + 1; GLYPH[ch].forEach(function (row, r) { for (var s = 0; s < row.length; s++) if (row[s] === '#') { var e = s; while (row[e + 1] === '#') e++; var p0 = a + (at + s) * cw, p1 = a + (at + e + 1) * cw; o.pat(p0, p1, y + (2.5 - r) * dy, y + (1.5 - r) * dy, c, lift || 0.018); s = e; } }); });
+      },
+      collar: function (c, open) { var w = open ? 20 : 4; paint(bp, tube([[1.605, 0.1], [1.578, 0.2], [1.55, 0.268]], { ex: EX, ez: EZ }), open === 2 ? skin : c); [-1, 1].forEach(function (s) { var a = function (t) { return s * (w + (open ? 4 : 30 * t)); }, b = function (t) { return s * (150 - (open ? 96 : 104) * t); }; paint(bp, tube(prof, { ex: EX, ez: EZ, a0: s > 0 ? a : b, a1: s > 0 ? b : a, y0: 1.555, y1: 1.44, lift: 0.028, na: 7, ny: 3 }), c); }); o.pat(116, 244, 1.555, 1.5, c, 0.028); },
+      belt: function (c, buckle) { o.pat(-180, 180, 0.79, 0.695, c, 0.014); o.box([0, 0.743, 0.374], [0.12, 0.085, 0.02], buckle); },
+      badge: function (a) { var q = onBody(prof, a || 0, 1.12, 0.03); if (a == null) [-1, 1].forEach(function (s) { o.fan(function (t) { return s * 26 * (1 - t) - 1.3; }, function (t) { return s * 26 * (1 - t) + 1.3; }, 1.5, 1.22, '#312e81', 0.026); }); paint(bp, 'box', '#ffffff', q.at, q.rot, [0.17, 0.22, 0.022], 0.007); var s2 = Math.sin(q.rot[1] * RAD) * 0.013, c2 = Math.cos(q.rot[1] * RAD) * 0.013; paint(bp, 'box', '#4f46e5', [q.at[0] + s2, q.at[1] + 0.083, q.at[2] + c2], q.rot, [0.17, 0.05, 0.004]); paint(bp, 'box', '#fbcfa4', [q.at[0] + s2, q.at[1] + 0.01, q.at[2] + c2], q.rot, [0.07, 0.075, 0.004]); paint(bp, 'box', '#94a3b8', [q.at[0] + s2, q.at[1] - 0.06, q.at[2] + c2], q.rot, [0.11, 0.018, 0.004]); }
+    };
+    paint(bp, tube(prof, { ex: EX, ez: EZ }), main, 0, 0, 1, INKW);
+    paint(bp, 'ball', fit.pants, [0, 0.7, 0], 0, [0.44, 0.1, 0.31]);
+    fit.body(o);
+    var bodyMesh = penMesh(bp, body, true);
+
+    /* Legs */
+    function mkLeg(ox) {
+      var lg = new T.Group(), p = newPen(), so = fit.sole === undefined ? '#f1f5f9' : fit.sole || col; lg.position.set(ox, 0.68, 0); body.add(lg);
+      paint(p, tube(LEG), fit.pants, 0, 0, 1, INKW * 0.8);
+      if (fit.boot) { paint(p, tube([[-0.26, 0.165], [-0.5, 0.17], [-0.56, 0.17]]), fit.shoe, 0, 0, 1, 0.01); paint(p, fur(0.15, 0.064, 8), '#ffffff', [0, -0.25, 0], 0, 1, 0.009); }
+      paint(p, 'ball', fit.shoe, [0, -0.575, 0.06], 0, [0.168, 0.115, 0.232], INKW * 0.8); paint(p, 'can', so, [0, -0.642, 0.06], 0, [0.158, 0.045, 0.22], 0.008);
+      penMesh(p, lg, true); return lg;
+    }
+    var legL = mkLeg(-0.2), legR = mkLeg(0.2);
+
+    /* Arms */
+    function mkArm(ox) {
+      var ag = new T.Group(), p = newPen(), cu = fit.cuff(col); ag.position.set(ox, 1.43, 0); body.add(ag);
+      if (fit.short) { paint(p, tube(ARM), skin, 0, 0, 1, INKW * 0.8); paint(p, tube([[-0.02, 0.142], [-0.12, 0.152], [-0.24, 0.168], [-0.25, 0.158]]), sleeve, 0, 0, 1, INKW * 0.8); paint(p, tube([[-0.19, 0.172], [-0.245, 0.177]]), cu); }
+      else if (fit.wide) { paint(p, tube(ARM), skin); paint(p, tube(WIDE), sleeve, 0, 0, 1, INKW * 0.8); paint(p, tube([[-0.34, 0.194], [-0.405, 0.202]]), cu); }
+      else { paint(p, tube(ARM), sleeve, 0, 0, 1, INKW * 0.8); if (!fit.fur) paint(p, tube([[-0.41, 0.121], [-0.482, 0.115]]), cu); if (fit.band) paint(p, tube([[-0.16, 0.136], [-0.2, 0.134]]), fit.band); if (fit.fur) paint(p, fur(0.1, 0.068, 7), '#ffffff', [0, -0.45, 0], 0, 1, 0.009); }
+      paint(p, 'ball', sleeve, [ox > 0 ? -0.02 : 0.02, -0.02, 0], 0, fit.short || fit.wide ? 0.148 : 0.138, INKW * 0.8);
+      paint(p, 'ball', fit.fur ? '#ffffff' : skin, [0, -0.54, 0], 0, [0.112, 0.118, 0.112], INKW * 0.8);
+      if (ox > 0) paintProp(p, lk.prop);
+      penMesh(p, ag, true); return ag;
+    }
+    var armL = mkArm(-0.475), armR = mkArm(0.475);
+
+    /* Head */
+    var head = new T.Group(); head.position.set(0, 2.08, 0); body.add(head);
+    var faceTex = makeAnimeFaceTex(lk.skin, col, !!lk.isFem), lidsTex = makeAnimeFaceTex(lk.skin, col, !!lk.isFem, true), skull = faceMesh(faceTex, head);
+    var hp = newPen(), tp = newPen(); paintHead(hp, tp, lk);
+    penMesh(hp, head, true); var top = penMesh(tp, head, true), tall = 0; [hp, tp].forEach(function (pn) { for (var i = 1; i < pn.p.length; i += 3) if (pn.p[i] > tall) tall = pn.p[i]; });
+
+    var cp = newPen(); paint(cp, 'can', mixHex(col, '#ffffff', 0.12), [0, 0.17, 0], 0, [0.68, 0.32, 0.68], 0.016);
+    var cushion = penMesh(cp, g, false); cushion.visible = false;
+    var handBadge = null;
+    if (handRaised !== null) { handBadge = makeSignSprite('✋', '#fde047', '#0f172a', '#d97706', 96, 96, 0.9); handBadge.position.set(0.85, 2.8, 0); handBadge.visible = !!handRaised; body.add(handBadge); }
+
+    if (sitting) { body.position.y = -0.22; legL.rotation.x = -1.2; legR.rotation.x = -1.2; }
+    if (handRaised) armR.rotation.x = -2.6;
+    return { group: g, body: body, legL: legL, legR: legR, armL: armL, armR: armR, cushion: cushion, haloMat: haloMat, halo: halo, handBadge: handBadge, bodyMesh: bodyMesh, head: head, top: top, tall: 2.08 + tall, gear: null, skull: skull, face: faceTex, lids: lidsTex };
+  }
+
+  /* An unseen round post that can be clicked */
+  var hitMat = null;
+  function addHit(parent, r, h, y, ud) {
+    if (!hitMat) { hitMat = new T.MeshBasicMaterial(); hitMat.userData.keep = 1; }
+    var m = new T.Mesh(new T.CylinderGeometry(r, r, h, 8), hitMat); m.position.y = y; m.layers.set(HIDDEN_LAYER); m.userData = ud; parent.add(m); return m;
+  }
+  function ensureActorMesh(a) {
+    if (!scene || !T) return null;
+    var lkKey = [a.look.shirt, a.look.hairCol, a.look.hairStyle, a.look.glasses, a.look.hat, a.look.prop, a.look.outfit, a.halo === 'focus'].join('|');
+    var entry = actorMeshes[a.id];
+    if (entry && entry.lookKey !== lkKey) {
+      scene.remove(entry.group);
+      disposeObj3D(entry.group);
+      interactables = interactables.filter(function (m) { return !(m.userData && m.userData.voKind === 'actor' && m.userData.voRef === a.id); });
+      delete actorMeshes[a.id]; entry = null;
+    }
+    if (!entry) {
+      var built = buildAvatarMesh3D(Object.assign({}, a.look, { focusHeadset: a.halo === 'focus' }), a.sit, a.hand);
+      interactables.push(addHit(built.body, 0.52, 2.5, 1.34, { voKind: 'actor', voRef: a.id }));
+      var lCv = D.createElement('canvas'); lCv.width = 640; lCv.height = 176;
+      var lCtx = lCv.getContext('2d'), lTex = mkTex(lCv, 0, 0, true);
+      var lSp = new T.Sprite(new T.SpriteMaterial({ map: lTex, transparent: true, depthTest: true, depthWrite: false, toneMapped: false }));
+      lSp.position.set(0, Math.max(3.02, built.tall + 0.1) + 0.66, 0); lSp.scale.set(4.8, 1.32, 1); /* above the tallest hat */ built.group.add(lSp); addSign(lSp, 17, 0.6, 2.3);
+      built.group.position.set(a.x, 0.22, a.z); scene.add(built.group);
+      entry = Object.assign(built, { lookKey: lkKey, labelSprite: lSp, labelCtx: lCtx, labelTex: lTex, lastLabelKey: '' });
+      actorMeshes[a.id] = entry;
+    }
+    return entry;
+  }
+
+  function updateActorLabel(entry, a, now) {
+    var spk = speechMap[a.id], spkTxt = (spk && spk.until > now) ? spk.txt : '';
+    var key = a.nick + '|' + a.isMe + '|' + a.statusTxt + '|' + a.statusCol + '|' + a.online + '|' + a.halo + '|' + spkTxt;
+    if (entry.lastLabelKey === key) return; entry.lastLabelKey = key; entry.labelSprite.material.depthTest = !a.isMe; entry.labelSprite.renderOrder = a.isMe ? 9 : 0; /* your own name shows through walls */
+    var c = entry.labelCtx, Wc = 640, Hc = 176, FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    c.clearRect(0, 0, Wc, Hc);
+    var topTxt = spkTxt ? ('💬 ' + (spkTxt.length > 26 ? spkTxt.slice(0, 25) + '…' : spkTxt)) : a.statusTxt;
+    c.font = '800 30px ' + FONT;
+    var tw = Math.min(Wc - 24, Math.max(190, c.measureText(topTxt).width + 52));
+    c.shadowColor = 'rgba(15,23,42,0.28)'; c.shadowBlur = 10; c.shadowOffsetY = 3;
+    c.fillStyle = spkTxt ? '#4338ca' : (a.halo === 'dnd' ? '#fee2e2' : 'rgba(255,255,255,0.98)');
+    rr2d(c, (Wc - tw) / 2, 10, tw, 64, 32); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = spkTxt ? '#a5b4fc' : a.statusCol; c.lineWidth = 5; c.stroke();
+    c.fillStyle = spkTxt ? '#ffffff' : (a.halo === 'dnd' ? '#991b1b' : '#0f172a');
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(topTxt, Wc / 2, 43);
+
+    var nTxt = a.isMe ? (a.nick + ' (คุณ)') : a.nick;
+    c.font = '800 33px ' + FONT;
+    var nw = Math.min(Wc - 24, Math.max(168, c.measureText(nTxt).width + 74));
+    c.shadowColor = 'rgba(15,23,42,0.34)'; c.shadowBlur = 12; c.shadowOffsetY = 4;
+    c.fillStyle = a.isMe ? '#4338ca' : 'rgba(15,23,42,0.96)';
+    rr2d(c, (Wc - nw) / 2, 88, nw, 66, 33); c.fill();
+    c.shadowColor = 'transparent';
+    c.strokeStyle = a.halo === 'dnd' ? '#ef4444' : (a.liveTracked ? '#4ade80' : (a.isMe ? '#a5b4fc' : 'rgba(148,163,184,0.75)')); c.lineWidth = 4.5; c.stroke();
+    c.fillStyle = a.halo === 'dnd' ? '#ef4444' : (a.online ? '#4ade80' : '#94a3b8');
+    c.beginPath(); c.arc((Wc - nw) / 2 + 31, 121, 10.5, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#ffffff'; c.fillText(nTxt, Wc / 2 + 12, 122);
+    entry.labelTex.needsUpdate = true;
+  }
+
+  function spawnFloatEmoji(actorId, emoji) {
+    if (!scene || !T) return;
+    var ac = actors.filter(function (a) { return a.id === actorId; })[0]; if (!ac) return;
+    var sp = makeSignSprite(emoji, 'rgba(255,255,255,0.96)', '#0f172a', '#6366f1', 112, 112, 1.35);
+    sp.position.set(ac.x, 3.8, ac.z); scene.add(sp);
+    if (GEST[emoji]) ac.gest = { k: GEST[emoji], t: performance.now() };
+    floatEmojis.push({ sp: sp, actorId: actorId, t: performance.now(), seed: Math.random() * 6 });
+  }
+
+  function refreshRoomScreens() {
+    var FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+    ROOMS.forEach(function (r) {
+      var rm = roomMeshes[r.id]; if (!rm) return;
+      var live = mtgData.liveRooms[r.id], todayList = mtgData.byRoom[r.id] || [];
+      var hk = (live ? (live.title + '|' + live.leftMin) : '') + '|' + todayList.length;
+      if (rm.lastHash === hk) return; rm.lastHash = hk;
+      rm.beaconMat.color.set(live ? '#7c3aed' : (todayList.length ? '#c4b5fd' : '#22c55e'));
+      var c = rm.screenCtx;
+      c.fillStyle = live ? '#3b0764' : '#0f172a'; c.fillRect(0, 0, 448, 224);
+      c.fillStyle = live ? '#7c3aed' : '#6366f1'; c.fillRect(0, 0, 448, 44);
+      c.font = '800 20px ' + FONT; c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(r.short + (live ? ' · 🟣 กำลังประชุม' : ' · 🟢 ว่าง'), 224, 22);
+      c.font = '800 23px ' + FONT; c.fillStyle = '#f8fafc';
+      var t = live ? live.title : (todayList.length ? ('มีประชุมวันนี้ ' + todayList.length + ' รอบ') : 'ไม่มีประชุมจองวันนี้');
+      c.fillText(t.length > 26 ? (t.slice(0, 25) + '…') : t, 224, 114);
+      c.font = '600 17px ' + FONT; c.fillStyle = '#c4b5fd';
+      c.fillText(live ? ('เหลือ ' + live.leftMin + ' นาที · กด Space ดูวาระ') : 'คลิกเก้าอี้เพื่อมานั่ง · กด Space ดูตาราง', 224, 172);
+      rm.screenTex.needsUpdate = true;
+    });
+  }
+
+  /* ---------- Click-to-Sit + Seat Action Bar ---------- */
+  function sitAtFurniture(seatInfo) {
+    var me = actors.filter(function (a) { return a.isMe; })[0]; if (!me || !seatInfo) return;
+    guide = null; me.path = null; activeSeatInfo = seatInfo; me.tx = seatInfo.x; me.tz = seatInfo.z; me.targetYaw = seatInfo.yaw;
+    myPref.x = Number(seatInfo.x.toFixed(1)); myPref.z = Number(seatInfo.z.toFixed(1));
+    myPref.customPos = true; myPref.manual = true; myPref.sit = true; myPref.sitAct = 'type';
+    if (seatInfo.roomId) { myPref.status = 'meeting'; myPref.roomId = seatInfo.roomId; }
+    savePref(); syncWorld(false); routeMe(); updateDockToggles(); renderSeatActionBar(); pushMyLive(true);
+    showZoneBanner('🪑 กำลังเดินไปนั่งที่ ' + (seatInfo.label || 'เก้าอี้'));
+  }
+  function renderSeatActionBar() {
+    var bar = q('#viewVOffice .vo-seatbar'); if (!bar) return;
+    if (!myPref.sit) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span class="vo-sb-lbl">' + esc((activeSeatInfo && activeSeatInfo.label) || '🪑 กำลังนั่ง') + '</span>' +
+      SEAT_ACTIONS.map(function (sa) {
+        var on = (sa.id === 'hand' && myPref.hand) || (sa.id === myPref.sitAct && sa.id !== 'stand' && sa.id !== 'hand');
+        return '<button type="button" class="vo-pbtn' + (on ? ' on' : '') + '" data-seat-act="' + sa.id + '">' + sa.ico + ' ' + sa.label + '</button>';
+      }).join('');
+    bar.classList.add('show');
+  }
+
+  /* ---------- World Sync ---------- */
+  function findRemoteForPerson(p) { var ks = Object.keys(liveRemote); for (var i = 0; i < ks.length; i++) { var r = liveRemote[ks[i]]; if (matchPerson(p, r.who)) return r; } return null; }
+  function showZoneBanner(text) {
+    var el = q('#viewVOffice .vo-zhud'); if (!el || !text) return;
+    el.innerHTML = '<span>' + esc(text) + '</span><button type="button" class="vo-zhud-x" aria-label="ปิด">✕</button>';
+    el.classList.add('show'); clearTimeout(zoneBannerTimer);
+    zoneBannerTimer = setTimeout(function () { el.classList.remove('show'); }, 3200);
+  }
+
+  var autoMtgKey = '', wasInAutoMtg = false;
+  function syncWorld(snapPos) {
+    endOldManual();
+    buildLineData();
+    var people = loadPeople(), myNick = currentUserNick(), onlineMap = loadOnlineMap(people);
+    mtgData = loadMeetingsToday(people);
+    var leaveMap = loadLeaveToday(people), lunchNow = isBreakTime();
+    taskCache = loadTasksByPerson(people);
+    ensureOfficeDesks(people);
+
+    var prevMap = {}; actors.forEach(function (a) { prevMap[a.id] = a; });
+    var roomSlot = {}, restCnt = 0, qcCnt = 0, gembaCnt = 0;
+
+    actors = people.map(function (p, idx) {
+      var slot = deskSlotFor(idx, people.length, p.isLeader);
+      var onl = onlineMap[p.id] || null, rem = findRemoteForPerson(p);
+      var isMe = !!(onl && onl.mine) || (myNick && matchPerson(p, myNick));
+      var leaveTxt = leaveMap[p.id] || '', mtgs = mtgData.byPerson[p.id] || [];
+      var curMtg = mtgs.filter(function (m) { return m.isNow; })[0] || null;
+      var tasks = taskCache[p.id] || { open: 0, late: 0, items: [] };
+      var look = charAppearance(p.nick, p.color, lookAv(p, isMe, rem));
+      updateDeskDecor3D(p.deskKey, look.deskStyle || 'minimal', look.buddy); setBuddy(p.deskKey, look.buddy);
+
+      var zone = 'office', roomId = '', lineNo = '', halo = 'off', autoSit = false;
+      var statusTxt = onl ? ('💻 ดู ' + onl.tab) : 'ออฟไลน์', statusCol = onl ? '#16a34a' : '#94a3b8';
+      var tx = slot.seatX, tz = slot.seatZ;
+
+      function applyMeetingPlacement(mtgObj) {
+        halo = 'meeting'; statusCol = '#7c3aed';
+        statusTxt = (mtgObj.badge || '🗓️ ประชุม') + ' · ' + mtgObj.leftMin + 'น.';
+        if (mtgObj.kind === 'teams') {
+          zone = 'office'; roomId = ''; lineNo = ''; autoSit = true;
+          tx = slot.seatX; tz = slot.seatZ;
+        } else if (mtgObj.kind === 'gemba') {
+          zone = 'gemba'; roomId = ''; lineNo = mtgObj.lineNo || '';
+          var gl = lineSeat3D(lineNo, gembaCnt++); tx = gl.x; tz = gl.z;
+          statusCol = '#0891b2';
+        } else if (mtgObj.kind === 'rest') {
+          zone = 'rest'; roomId = ''; lineNo = '';
+          var rl = restSeat3D(restCnt++); tx = rl.x; tz = rl.z;
+          statusCol = '#0d9488';
+        } else {
+          zone = 'meeting'; roomId = mtgObj.roomId || 'other'; lineNo = ''; autoSit = true;
+          var msM = roomSeat3D(roomId, roomSlot[roomId] = (roomSlot[roomId] || 0)); roomSlot[roomId]++; tx = msM.x; tz = msM.z;
+        }
+      }
+
+      if (isMe) {
+        /* Smart Auto-Move into Scheduled Meeting Room (triggers once per new meeting, then smoothly returns to desk when meeting ends!) */
+        if (curMtg && !leaveTxt && myPref.status !== 'dnd') {
+          var mKey = todayYmd() + '|' + curMtg.s + '|' + curMtg.e + '|' + curMtg.title;
+          if (autoMtgKey !== mKey) {
+            autoMtgKey = mKey; wasInAutoMtg = true;
+            myPref.manual = false; myPref.customPos = false; myPref.x = null; myPref.z = null;
+            myPref.status = curMtg.kind === 'teams' ? 'office' : (curMtg.kind === 'gemba' ? 'gemba' : (curMtg.kind === 'rest' ? 'rest' : 'meeting'));
+            myPref.roomId = curMtg.roomId || ''; myPref.lineNo = curMtg.lineNo || '';
+            myPref.sit = (curMtg.kind === 'teams' || curMtg.kind === 'room');
+            savePref();
+            if (active && !snapPos) {
+              playSfx('meet');
+              showZoneBanner('🗓️ ถึงเวลาประชุม — ย้ายไป ' + (curMtg.badge || 'ห้องประชุม') + ' อัตโนมัติแล้ว!');
+              setTimeout(function () { pushMyLive(true); }, 120);
+            }
+          }
+        } else if (!curMtg && wasInAutoMtg) {
+          wasInAutoMtg = false; autoMtgKey = '';
+          if (!myPref.manual && !myPref.customPos) {
+            myPref.status = 'office'; myPref.roomId = ''; myPref.lineNo = ''; myPref.sit = false;
+            savePref();
+            if (active && !snapPos) {
+              showZoneBanner('✅ จบประชุมแล้ว — พาเดินกลับโต๊ะทำงาน Office!');
+              setTimeout(function () { pushMyLive(true); }, 120);
+            }
+          }
+        }
+        halo = myPref.status === 'dnd' ? 'dnd' : (myPref.status === 'focus' ? 'focus' : 'avail');
+        if (!myPref.manual && !myPref.customPos && leaveTxt) { zone = 'rest'; statusTxt = leaveTxt; statusCol = '#14b8a6'; halo = 'rest'; var rsM = restSeat3D(restCnt++); tx = rsM.x; tz = rsM.z; }
+        else if (!myPref.manual && !myPref.customPos && curMtg) { applyMeetingPlacement(curMtg); }
+        else if (!myPref.manual && !myPref.customPos && lunchNow) { zone = 'rest'; statusTxt = '🍱 พักเที่ยง 12:30–13:30'; statusCol = '#16a34a'; halo = 'rest'; var rsL = restSeat3D(restCnt++); tx = rsL.x; tz = rsL.z; }
+        else {
+          var sm = STATUS_MODES.filter(function (m) { return m.id === myPref.status; })[0] || STATUS_MODES[0];
+          zone = sm.zone; statusTxt = myPref.msg || (sm.ico + ' ' + sm.label); statusCol = sm.col;
+          if (myPref.status === 'dnd') halo = 'dnd'; else if (myPref.status === 'meeting') halo = 'meeting'; else if (myPref.status === 'gemba' || myPref.status === 'qc') halo = 'field'; else if (myPref.status === 'rest') halo = 'rest';
+          if (myPref.customPos && myPref.x != null && myPref.z != null) {
+            tx = myPref.x; tz = myPref.z; zone = zoneAt3D(tx, tz).id;
+            var rmH = roomAt3D(tx, tz), lnH = lineAt3D(tx, tz);
+            if (myPref.status !== 'dnd') {
+              if (rmH) { roomId = rmH.id; if (!myPref.msg) statusTxt = '🗓️ ' + rmH.short; statusCol = '#7c3aed'; halo = 'meeting'; }
+              else if (lnH) { lineNo = lnH.no; if (!myPref.msg) statusTxt = '🏭 ' + lnH.no; statusCol = '#15803d'; halo = 'field'; }
+            }
+          } else if (zone === 'meeting') {
+            roomId = myPref.roomId || (curMtg && curMtg.roomId) || 'mr8';
+            var rObj2 = ROOMS.filter(function (r) { return r.id === roomId; })[0]; if (rObj2 && !myPref.msg) statusTxt = '🗓️ ' + rObj2.short;
+            var ms2 = roomSeat3D(roomId, roomSlot[roomId] = (roomSlot[roomId] || 0)); roomSlot[roomId]++; tx = ms2.x; tz = ms2.z;
+          } else if (zone === 'gemba') {
+            lineNo = myPref.lineNo || (LINES[0] ? LINES[0].no : 'AS-186'); if (!myPref.msg) statusTxt = '🏭 ' + lineNo;
+            var ls2 = lineSeat3D(lineNo, gembaCnt++); tx = ls2.x; tz = ls2.z;
+          } else if (zone === 'qc') { var qs2 = qcSeat3D(qcCnt++); tx = qs2.x; tz = qs2.z; }
+          else if (zone === 'rest') { var rs2 = restSeat3D(restCnt++); tx = rs2.x; tz = rs2.z; }
+        }
+      } else if (rem) {
+        zone = rem.z || 'office'; roomId = rem.rm || ''; lineNo = rem.ln || '';
+        var smR = STATUS_MODES.filter(function (m) { return m.id === rem.st; })[0] || STATUS_MODES[0]; statusCol = smR.col;
+        statusTxt = rem.msg || (rem.st === 'dnd' ? '⛔ ห้ามรบกวน' : (curMtg ? ((curMtg.badge || '🗓️ ประชุม') + ' · ' + curMtg.leftMin + 'น.') : (roomId ? ('🗓️ ' + ((ROOM_DEFS.filter(function (r) { return r.id === roomId; })[0] || {}).short || 'ประชุม')) : (lineNo ? ('🏭 ' + lineNo) : (smR.ico + ' ' + smR.label)))));
+        halo = rem.st === 'dnd' ? 'dnd' : (rem.st === 'focus' ? 'focus' : (curMtg ? 'meeting' : (zone === 'meeting' ? 'meeting' : (zone === 'gemba' || zone === 'qc' ? 'field' : 'avail'))));
+        if (isFinite(rem.wx) && isFinite(rem.wz)) { tx = Math.max(W_MIN_X, Math.min(W_MAX_X, +rem.wx)); tz = Math.max(W_MIN_Z, Math.min(W_MAX_Z, +rem.wz)); }
+        else if (roomId) { var msR = roomSeat3D(roomId, roomSlot[roomId] = (roomSlot[roomId] || 0)); roomSlot[roomId]++; tx = msR.x; tz = msR.z; }
+        else if (lineNo) { var lsR = lineSeat3D(lineNo, gembaCnt++); tx = lsR.x; tz = lsR.z; }
+        else if (zone === 'qc') { var qsR = qcSeat3D(qcCnt++); tx = qsR.x; tz = qsR.z; }
+        else if (zone === 'rest') { var rsR = restSeat3D(restCnt++); tx = rsR.x; tz = rsR.z; }
+      } else if (leaveTxt) { zone = 'rest'; statusTxt = leaveTxt; statusCol = '#14b8a6'; var rsO = restSeat3D(restCnt++); tx = rsO.x; tz = rsO.z; }
+      else if (curMtg) { applyMeetingPlacement(curMtg); }
+      else if (lunchNow) { zone = 'rest'; statusTxt = '🍱 พักเที่ยง'; statusCol = '#16a34a'; halo = onl ? 'rest' : 'off'; var rsB = restSeat3D(restCnt++); tx = rsB.x; tz = rsB.z; }
+      else if (onl) { halo = 'avail'; statusTxt = '💻 ดู ' + onl.tab; statusCol = '#16a34a'; }
+      else if (tasks.late > 0) { statusTxt = '🔥 งานด่วน ' + tasks.late; statusCol = '#dc2626'; }
+
+      var old = snapPos ? null : prevMap[p.id];
+      var rt = isMe && old && old.path && old.path.length ? old.path : null;
+      return {
+        id: p.id, nick: p.nick, name: p.name, mail: p.mail || '', color: p.color, photo: p.photo,
+        isLeader: !!p.isLeader, deskKey: p.deskKey, look: look,
+        sit: isMe ? (!!myPref.sit || autoSit) : (!!(rem && rem.sit) || autoSit), sitAct: isMe ? (myPref.sitAct || '') : ((rem && rem.sitAct) || ''),
+        hand: isMe ? !!myPref.hand : !!(rem && rem.hand), cup: isMe ? myPref.cup || 0 : (rem && +rem.cup) || 0,
+        isMe: isMe, online: !!onl || !!rem || isMe, liveTracked: !!rem,
+        mtgs: mtgs, tasks: tasks, halo: halo, zone: zone, roomId: roomId, lineNo: lineNo, statusTxt: statusTxt, statusCol: statusCol,
+        x: old ? old.x : tx, z: old ? old.z : tz, tx: rt ? rt[0].x : tx, tz: rt ? rt[0].z : tz, path: rt, _replanAt: old ? old._replanAt : 0,
+        yaw: old ? old.yaw : (rem && isFinite(rem.yaw) ? +rem.yaw : slot.seatYaw),
+        targetYaw: old && old.targetYaw != null ? old.targetYaw : null,
+        walkPhase: old ? old.walkPhase : (idx * 1.3)
+      };
+    });
+
+    actors.forEach(function (a) { updateDeskTaskAura(a.deskKey, a); });
+    computeAllLineAndons(); setDuty(); setHelp();
+    var vwR = D.getElementById('viewVOffice'); if (vwR) vwR.classList.toggle('vo-ro', isViewerRole());
+    refreshWallTvTexture();
+    refreshStickyBoardTexture();
+    updateTrophyShowcase();
+    refreshGembaOeeBoard();
+    refreshRoomScreens();
+    updateRosterAndStats();
+    populateSelectors();
+    checkMeetingReminders();
+    refreshWork();
+    if (selectedId || selectedRoomId || selectedLineNo) renderInspector();
+  }
+
+  /* ---------- Camera Modes, Proximity & Press-X ---------- */
+  /* The third-person view keeps the direction, tilt and distance the user chose, also after another view.
+     auto = the app itself shows something from above; the next step of the avatar brings the old view back */
+  var camBack = '', camFirst = false;
+  function setCamMode(mode, auto) {
+    var was = camMode, me = meA(); camFirst = false;
+    if ((mode === 'third' || mode === 'first') && !me) { showZoneBanner('🌐 บัญชีนี้ไม่มีตัวละคร ใช้มุมมอง 360° ได้'); mode = 'orbit'; }
+    camMode = (mode === 'third' || mode === 'first') ? mode : 'orbit';
+    camBack = auto && camMode === 'orbit' ? (was === 'orbit' ? camBack : was) : ''; savePref();
+    if (camMode === 'third') {
+      if (was !== 'third' || !cam3.seen) { cam3.x = null; if (cam3.seen) { camRig.fpYaw = cam3.ky; camRig.fpPitch = cam3.kp; } else { camRig.fpPitch = myPref.p3 || 0.42; if (myPref.y3 != null) camRig.fpYaw = myPref.y3; else firstView(me); } }
+    } else if (camMode === 'first' && was !== 'first') { if (was !== 'third') camRig.fpYaw = cam3.seen ? cam3.ky : (me.yaw || 0) + Math.PI; camRig.fpPitch = -0.02; }
+    updateCamModeButtons();
+  }
+  /* Only once, before the user has turned anything: behind the avatar, or the nearest side from where the avatar can be seen */
+  function firstView(me) {
+    var y0 = (me.yaw || 0) + Math.PI, pt = camRig.fpPitch, tilt = [pt, Math.max(pt, 0.7), Math.max(pt, 1)];
+    camRig.fpYaw = y0;
+    for (var s = 0; s < 3.2; s += 0.35) for (var g = -1; g <= 1; g += 2) for (var i = 0; i < tilt.length; i++)
+      if (camHit(me.x, me.z, y0 + s * g, tilt[i], cam3.td) > 1) { camRig.fpYaw = y0 + s * g; camRig.fpPitch = tilt[i]; return; }
+  }
+  function backCam() { if (camBack && camMode === 'orbit' && (!play || play.type === 'gemba')) setCamMode(camBack); }
+  function focusZone3D(zid) {
+    if (camMode !== 'orbit') setCamMode('orbit', true);
+    if (zid === 'all') { camRig.ttx = -4; camRig.ttz = 1; camRig.tyaw = 0.32; camRig.tpitch = 0.54; camRig.tdist = 72; return; }
+    var z = ZONES.filter(function (x) { return x.id === zid; })[0]; if (!z) return;
+    camRig.ttx = z.cx; camRig.ttz = z.cz; camRig.tdist = zid === 'office' ? 34 : (zid === 'gemba' ? 44 : 34); camRig.tpitch = 0.52;
+  }
+  function flyToActor(actorId) {
+    var a = actors.filter(function (x) { return x.id === actorId; })[0]; if (!a) return;
+    if (camMode !== 'orbit') setCamMode('orbit', true);
+    camRig.ttx = a.x; camRig.ttz = a.z; camRig.tdist = 16; camRig.tpitch = 0.42;
+    selectedId = a.id; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true);
+  }
+  function syncRendererSize() {
+    if (!renderer || !camera) return;
+    var stg = q('#viewVOffice .vo-stage'); if (!stg) return;
+    var r = stg.getBoundingClientRect(); if (r.width < 120 || r.height < 120) return;
+    renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); mirrorArea();
+  }
+
+  function updateProximityAndInteract(me) {
+    if (!me) return;
+    var bestP = null, bestPD = 7.5;
+    actors.forEach(function (a) { if (a.isMe) return; var d = Math.hypot(a.x - me.x, a.z - me.z); if (d < bestPD) { bestPD = d; bestP = a; } });
+    nearPeer = bestP;
+    var cand = null;
+    if (Math.hypot(me.x - TV_POS.x, me.z - (TV_POS.z + 4)) < 9.5) cand = { kind: 'tv', label: '📺 จอ TV แผนงานร่วมกัน', ref: null };
+    else if (Math.hypot(me.x - NOTES_POS.x, me.z - (NOTES_POS.z + 3.5)) < 6.8) cand = { kind: 'notes', label: '📝 บอร์ดโน้ตทีม QE', ref: null };
+    else if (Math.hypot(me.x - TROPHY_POS.x, me.z - (TROPHY_POS.z + 2.6)) < 5.5) cand = { kind: 'trophy', label: '🏆 ชั้นถ้วยรางวัลทีม QE', ref: null };
+    else if (Math.hypot((me.x - 46) * 0.7, me.z - 10.6) < 3.6) cand = { kind: 'lunch', label: '🍱 โหวตมื้อเที่ยง', ref: null };
+    else if (Math.hypot(me.x - OEE_POS.x, me.z - (OEE_POS.z + 4)) < 9.0) cand = { kind: 'oee', label: '📈 กราฟ %OEE / %NG', ref: null };
+    else {
+      var bestDk = null, bestDkD = 5.4;
+      Object.keys(deskMeshes).forEach(function (dk) { var dm = deskMeshes[dk], d = Math.hypot(me.x - dm.slot.x, me.z - dm.slot.z); if (d < bestDkD) { bestDkD = d; bestDk = dm; } });
+      if (bestDk) cand = { kind: 'desk', label: '🖥️ จอคอม ' + bestDk.owner.nick + ' (แชร์ไฟล์/รูป)', ref: bestDk.owner.deskKey };
+      else if (Math.hypot(me.x - HOLO_POS.x, me.z - HOLO_POS.z) < 6.0) cand = { kind: 'holo', label: '📊 QE Dashboard', ref: null };
+      else {
+        var rm = roomAt3D(me.x, me.z), ln = lineAt3D(me.x, me.z);
+        if (rm) cand = { kind: 'room', label: '📽️ จอประชุม ' + rm.short, ref: rm };
+        else if (ln) cand = { kind: 'line', label: '🏭 %OEE / %NG ' + ln.no, ref: ln };
+        else if (bestP) cand = { kind: 'actor', label: '👤 งานของ ' + bestP.nick, ref: bestP };
+      }
+    }
+    nearTarget = cand;
+    var pKey = (nearPeer ? (nearPeer.id + ':' + nearPeer.halo) : '') + '|' + (nearTarget ? (nearTarget.kind + ':' + nearTarget.label + (nearTarget.kind === 'line' ? lineStatus(nearTarget.ref.no).level : '')) : '');
+    if (pKey === lastProxKey) return; lastProxKey = pKey;
+    var bar = q('#viewVOffice .vo-prox'); if (!bar) return;
+    if (!nearPeer && !nearTarget) { bar.classList.remove('show'); bar.innerHTML = ''; return; }
+    var h = '', act = function (attr, txt) { return '<button type="button" class="vo-pbtn" ' + attr + '>' + txt + '</button>'; };
+    if (nearTarget) {
+      var tk = nearTarget.kind, tr = nearTarget.ref;
+      h += '<button type="button" class="vo-pbtn vo-pbtn-x" data-vo="press-x"><kbd>Space</kbd> ' + esc(nearTarget.label) + '</button>';
+      if (tk === 'line') h += act('data-vo-line-card="' + esc(tr.no) + '"', LV[lineStatus(tr.no).level].ico + ' สถานะไลน์');
+      else if (tk === 'room') h += act('data-vo-room="' + esc(tr.id) + '"', '📅 ตารางห้อง');
+      else if (tk === 'lunch') h += act('data-tm="do:brew"', '☕ ชงกาแฟ');
+      else if (tk === 'trophy') h += isViewerRole() ? '' : act('data-tm="do:ring"', '🔔 สั่นระฆัง');
+      else if (tk === 'oee') h += act('data-vo="goto-initctl"', '📊 Initial control');
+      else if (tk === 'desk') { var own = actors.filter(function (a) { return a.isMe; })[0]; if (own && own.deskKey === tr) h += act('data-vo="open-work"', '📥 งานของฉัน') + (isViewerRole() ? '' : act('data-vo="build-desk"', '🛠️ จัดโต๊ะ')); }
+    }
+    if (nearPeer) {
+      h += '<span class="vo-prox-who"><i></i>ใกล้ <b>' + esc(nearPeer.nick) + '</b>' + (nearPeer.halo === 'dnd' ? ' (⛔ DND)' : '') + '</span>' +
+        act('data-vo="open-minichat"', '💬 แชต') +
+        (nearPeer.halo !== 'dnd' ? act('data-vo-knock="' + esc(nearPeer.nick) + '"', '👋 ทัก') : '') +
+        '<button type="button" class="vo-pbtn vo-pbtn-teams" data-vo-teams="' + esc(nearPeer.id) + '">💬 Teams</button>';
+    }
+    bar.innerHTML = h; bar.classList.add('show');
+  }
+  function triggerPressX() {
+    if (!nearTarget) return;
+    if (nearTarget.kind === 'tv') openWallTvModal();
+    else if (nearTarget.kind === 'notes') openStickyNotesModal();
+    else if (nearTarget.kind === 'trophy') openTrophyModal();
+    else if (nearTarget.kind === 'oee') openGembaOeeModal();
+    else if (nearTarget.kind === 'lunch') openLunch();
+    else if (nearTarget.kind === 'desk') openDeskScreenModal(nearTarget.ref);
+    else if (nearTarget.kind === 'holo') { var btn = D.getElementById('nvDash') || q('#qe105Sb .qe105-it[title*="Dashboard"]'); if (btn) btn.click(); }
+    else if (nearTarget.kind === 'room') openRoomProjector(nearTarget.ref);
+    else if (nearTarget.kind === 'line') openLineMonitor(nearTarget.ref);
+    else if (nearTarget.kind === 'actor' && nearTarget.ref) { selectedId = nearTarget.ref.id; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); }
+  }
+
+  /* ---------- Interactive Modals ---------- */
+  function openScreenModal(title, bodyHtml, kind) {
+    modalKind = kind || '';
+    var m = q('#viewVOffice .vo-modal'); if (!m) return;
+    m.innerHTML = '<div class="vo-mcard"><div class="vo-mhd"><h3>' + title + '</h3><button type="button" class="vo-x" data-vo="close-modal" aria-label="ปิด">✕</button></div><div class="vo-mbd">' + bodyHtml + '</div></div>';
+    m.setAttribute('aria-label', String(title).replace(/<[^>]*>/g, '')); m.classList.toggle('wide', modalKind === 'brief' || modalKind === 'book');
+    m.classList.add('open');
+  }
+  function closeScreenModal() { var m = q('#viewVOffice .vo-modal'); if (m) m.classList.remove('open'); }
+
+  function openGembaOeeModal() {
+    var icAll = loadInitCtlAll(), imgUrl = oeeBoardCtx ? oeeBoardCtx.canvas.toDataURL('image/png') : '';
+    var listHtml = icAll.length
+      ? '<ul class="vo-tlist">' + icAll.map(function (it) {
+          var o = it.latest && it.latest.oee != null ? (it.latest.oee + '%') : '-', n = it.latest && it.latest.pctNg != null ? (it.latest.pctNg + '%') : '-';
+          return '<li class="' + (it.openIssues.length ? 'late' : '') + '"><b>' + esc(it.line.name || it.line.id) + ' · OEE ' + o + ' · NG ' + n + '</b><small>วันที่ล่าสุด ' + esc((it.latest && it.latest.date) || '-') + ' · ปัญหาค้าง ' + it.openIssues.length + ' รายการ</small></li>';
+        }).join('') + '</ul>'
+      : '<p class="vo-mut">ยังไม่มีข้อมูลใน Initial Control — กดปุ่มด้านล่างเพื่อไปนำเข้าข้อมูล OEE PDF</p>';
+    openScreenModal('📈 Gemba Initial Control · กราฟ %OEE & %NG',
+      (imgUrl ? '<div class="vo-scr-prev"><img src="' + imgUrl + '" alt="กราฟ OEE & NG"></div>' : '') +
+      '<div class="vo-psec"><h5>🏭 รายการไลน์ใน Initial Control (' + icAll.length + ')</h5>' + listHtml + '</div>' +
+      '<div class="vo-macts"><button type="button" class="btn-p" data-vo="goto-initctl">📈 เปิดหน้า Initial Control เต็ม</button></div>'
+    );
+  }
+  function openWallTvModal() {
+    var items = sharedBoard.items || [], ro = isViewerRole();
+    var pinList = items.length
+      ? '<ul class="vo-tv-list">' + items.map(function (it) { return '<li class="' + (it.done ? 'done' : '') + '"><label><input type="checkbox" data-tv-tog="' + esc(it.id) + '"' + (it.done ? ' checked' : '') + (ro ? ' disabled' : '') + '> <span>' + esc(it.text) + '</span></label><small>' + (it.lo ? '💻 เฉพาะเครื่องนี้ · ' : '') + esc(it.owner || 'ทีม') + '</small>' + (ro ? '' : '<button type="button" class="vo-tv-del" data-tv-del="' + esc(it.id) + '" title="ลบ">✕</button>') + '</li>'; }).join('') + '</ul>'
+      : '<p class="vo-mut">ยังไม่มีแผนงานที่ปักหมุด' + (ro ? '' : ' — พิมพ์ด้านล่างเพื่อขึ้นจอ TV ใหญ่ให้ทุกคนใน Office เห็นทันที!') + '</p>';
+    var openT = (taskCache._allOpen || []).slice(0, 5);
+    var tHtml = openT.length ? '<ul class="vo-tlist">' + openT.map(function (t) { return '<li class="' + (t.late ? 'late' : '') + '"><b>' + esc(t.issue) + '</b><small>' + esc(t.owner) + ' · Due ' + esc(t.due || '-') + '</small></li>'; }).join('') + '</ul>' : '<p class="vo-ok">✅ ไม่มีงานค้าง</p>';
+    var mHtml = (mtgData.allToday || []).length ? '<ul class="vo-mlist">' + mtgData.allToday.slice(0, 5).map(function (m) { return '<li class="' + (m.isNow ? 'now' : '') + '"><span>' + esc(m.time) + ' · ' + esc(m.roomRaw) + '</span><b>' + esc(m.title) + '</b></li>'; }).join('') + '</ul>' : '<p class="vo-mut">ไม่มีประชุมวันนี้</p>';
+    openScreenModal('📺 จอ TV แผนงานร่วมกัน · QE Electronics',
+      '<div class="vo-proj-screen"><div class="vo-proj-tag">' + (ro ? '👁️ โหมดดูอย่างเดียว' : '🟢 Live Sync ข้ามเบราว์เซอร์') + '</div><h4>แผนงานร่วมกันที่ต้องทำ (อัปเดตขึ้นจอ TV 3D ทันที)</h4></div>' +
+      (ro ? '<p class="vo-ro-note">👁️ บัญชีผู้ชมสามารถดูแผนงานบนจอ TV ได้อย่างเดียว (ไม่สามารถเพิ่มหรือแก้ไขได้)</p>' : '<form class="vo-tv-frm"><input type="text" class="vo-tv-inp" maxlength="90" placeholder="📌 เพิ่มแผนงานร่วมกัน / เป้าหมายวันนี้…" required><button type="submit" class="btn-p">＋ ขึ้นจอ TV</button></form>') +
+      '<div class="vo-psec"><h5>📌 แผนงานร่วมกันที่ปักหมุด (' + items.length + ')</h5>' + loHtml('board', loCount('board')) + pinList + '</div>' +
+      '<div class="vo-mgrid"><div><h5>🔥 งาน Tracker เร่งด่วน</h5>' + tHtml + '</div><div><h5>🗓️ ประชุมวันนี้</h5>' + mHtml + '</div></div>', 'board'
+    );
+  }
+  function openStickyNotesModal() {
+    var items = sharedNotes.items || [], ro = isViewerRole();
+    var gridHtml = items.length
+      ? '<div class="vo-sn-grid">' + items.map(function (it) {
+          var pal = NOTE_COLORS.filter(function (p) { return p.id === it.color; })[0] || NOTE_COLORS[0];
+          return '<div class="vo-sn-card" style="background:' + pal.bg + ';border-color:' + pal.bd + '">' +
+            '<p>' + esc(it.text) + '</p>' +
+            '<div class="vo-sn-ft"><small>— ' + esc(it.by || 'ทีม QE') + ' · ' + fmtClock(it.ts) + (it.lo ? ' · 💻 เฉพาะเครื่องนี้' : '') + '</small>' +
+            (ro ? '' : '<button type="button" class="vo-sn-del" data-note-del="' + esc(it.id) + '" title="ลบโน้ต">✕</button>') + '</div></div>';
+        }).join('') + '</div>'
+      : '<p class="vo-mut">ยังไม่มีโน้ตบนบอร์ด' + (ro ? '' : ' — พิมพ์ฝากข้อความด้านล่างเพื่อแปะขึ้นผนัง Office 3 มิติทันที!') + '</p>';
+    var formHtml = ro
+      ? '<p class="vo-ro-note">👁️ โหมดดูอย่างเดียว — สามารถอ่านโน้ตทีมบนบอร์ดได้ แต่ไม่สามารถแปะหรือลบโน้ตได้</p>'
+      : ('<form class="vo-note-frm">' +
+          '<div class="vo-sn-cols">' + NOTE_COLORS.map(function (c, i) {
+            return '<label class="vo-sn-pick" style="--nc:' + c.bg + ';--nb:' + c.bd + '"><input type="radio" name="ncolor" value="' + c.id + '"' + (i === 0 ? ' checked' : '') + '><span>' + c.label + '</span></label>';
+          }).join('') + '</div>' +
+          '<div class="vo-sn-row"><input type="text" name="ntext" class="vo-tv-inp" maxlength="70" placeholder="📌 ฝากข้อความสั้นๆ / ขอบคุณเพื่อนร่วมทีม / นัดกินข้าว…" required><button type="submit" class="btn-p">📌 แปะขึ้นบอร์ด 3D</button></div>' +
+        '</form>');
+    openScreenModal('📝 บอร์ดโน้ต 3 มิติ · QE Team Sticky Notes',
+      '<div class="vo-proj-screen"><div class="vo-proj-tag">' + (ro ? '👁️ โหมดดูอย่างเดียว' : '🟢 ซิงก์ข้ามเครื่องอัตโนมัติ (สูงสุด 12 ใบ)') + '</div><h4>ฝากข้อความถึงทีม QE (แสดงบนกระดานผนัง Office 3D ทันที)</h4></div>' +
+      formHtml + '<div class="vo-psec"><h5>📌 โน้ตที่แปะอยู่ (' + items.length + ')</h5>' + loHtml('notes', loCount('notes')) + gridHtml + '</div>', 'notes'
+    );
+  }
+  function openTrophyModal() {
+    updateTrophyShowcase();
+    var ts = trophyState;
+    openScreenModal('🏆 ชั้นถ้วยรางวัล & เฉลิมฉลอง · QE Electronics',
+      '<div class="vo-proj-screen"><div class="vo-proj-tag">' + (ts.zeroDelay && ts.allGreen ? '🌟 ผลงานระดับ World-Class!' : '📊 สถานะผลงานทีมแบบ Real-Time') + '</div>' +
+      '<h4>ความสำเร็จของทีม QE Electronics วันนี้</h4></div>' +
+      '<div class="vo-tr-grid">' +
+        '<div class="vo-tr-card ' + (ts.zeroDelay ? 'won' : '') + '"><div class="vo-tr-ico">🏆</div><h5>Zero-Delay Trophy</h5>' +
+          '<p>' + (!ts.hasTracker ? '⚪ ยังไม่มีข้อมูลงาน Tracker ให้ตัดสิน' : ts.zeroDelay ? '✅ ยอดเยี่ยม! ไม่มีงานเลยกำหนด (Delay = 0)' : ('🔥 มีงานเลยกำหนด ' + ts.lateCount + ' รายการ (ค้างทั้งหมด ' + ts.openCount + ')')) + '</p></div>' +
+        '<div class="vo-tr-card ' + (ts.allGreen ? 'won' : '') + '"><div class="vo-tr-ico">🥇</div><h5>24-Line Green OEE</h5>' +
+          '<p>' + (ts.allGreen ? '✅ ยอดเยี่ยม! ทุกไลน์ผลิต ABS ปกติ 24/24 ไลน์' : ('⚡ ไลน์สถานะปกติ ' + ts.greenLines + '/' + ts.totalLines + ' ไลน์ · มีข้อมูล %OEE ล่าสุด ' + ts.freshLines + ' ไลน์')) + '</p></div>' +
+      '</div>' +
+      '<div class="vo-macts"><button type="button" class="btn-p" data-vo="fireworks">🎆 จุดพลุฉลองเหนือป้าย ▲ AISIN!</button><button type="button" class="btn-g" data-tm="open:kaizen">⭐ แถบ Kaizen ทีม</button><button type="button" class="btn-g" data-vo="photo">📸 ถ่ายรูปหมู่เก็บไว้</button></div>'
+    );
+  }
+  function resizeImageToJpeg(file, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var sc = Math.min(1, 640 / img.width, 400 / img.height);
+        var cv = D.createElement('canvas'); cv.width = Math.max(1, Math.round(img.width * sc)); cv.height = Math.max(1, Math.round(img.height * sc));
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        var du = cv.toDataURL('image/jpeg', 0.80);
+        if (cv.toBlob) cv.toBlob(function (blob) { cb(blob || dataUrlToBlob(du), du); }, 'image/jpeg', 0.80);
+        else cb(dataUrlToBlob(du), du);
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function openDeskScreenModal(deskKey) {
+    var dm = deskMeshes[deskKey]; if (!dm) return;
+    var owner = dm.owner, sd = sharedDesks[deskKey] || { title: '', url: '', img: '' }, ro = isViewerRole();
+    var cachedUrl = sd.img && (PHOTO_OK.test(sd.img) ? sd.img : (deskImgCache[sd.img] || ''));
+    var preview = hasValidDeskImg(sd.img)
+      ? (cachedUrl ? '<div class="vo-scr-prev"><img src="' + esc(cachedUrl) + '" alt="ภาพบนจอคอม"></div>' : '<div class="vo-scr-prev" data-desk-img-load="' + esc(sd.img) + '"><p class="vo-mut">กำลังโหลดรูปจาก Storage…</p></div>')
+      : '<div class="vo-scr-empty">🖥️ ยังไม่มีรูปภาพบนจอคอมนี้' + (ro ? '' : ' — อัปโหลดรูปภาพหรือแนบลิงก์เอกสารด้านล่างได้เลย') + '</div>';
+    var openDocBtn = sd.url ? '<a class="btn-p vo-doc-link" href="' + esc(safeUrl(sd.url)) + '" target="_blank" rel="noopener">🔗 เปิดเอกสาร: ' + esc(sd.title || 'ลิงก์เอกสาร') + '</a>' : '';
+    var formHtml = ro
+      ? '<p class="vo-ro-note">👁️ โหมดดูอย่างเดียว — สามารถดูภาพและเปิดลิงก์เอกสารที่แชร์ไว้ได้ แต่ไม่สามารถอัปโหลดหรือล้างจอคอมได้</p>'
+      : ('<form class="vo-desk-frm" data-desk-key="' + esc(deskKey) + '">' +
+          '<div class="vo-fgrp"><label>📄 ชื่อเอกสาร / หัวข้อที่แชร์</label><input type="text" name="title" maxlength="70" value="' + esc(sd.title || '') + '" placeholder="เช่น แผน Q-Patrol เดือนนี้ / รายงาน OEE AS-248"></div>' +
+          '<div class="vo-fgrp"><label>🔗 ลิงก์เอกสาร (SharePoint / OneDrive / PDF / Excel)</label><input type="url" name="url" value="' + esc(sd.url || '') + '" placeholder="https://..."></div>' +
+          '<div class="vo-fgrp"><label>📷 อัปโหลดรูปภาพขึ้นโชว์บนจอคอม 3 มิติ <small style="opacity:.75">(เก็บใน Storage · ลบจริงเมื่อกดล้างจอ)</small></label><input type="file" name="imgfile" accept="image/*"></div>' +
+          '<div class="vo-macts">' + ((sd.img || sd.url || sd.title) ? '<button type="button" class="btn-g" data-desk-clr="' + esc(deskKey) + '">🗑️ ล้างจอ</button>' : '') + '<button type="submit" class="btn-p">💾 แชร์ขึ้นจอคอม 3D</button></div>' +
+        '</form>');
+    openScreenModal('🖥️ จอคอมของ ' + esc(owner.nick) + ' · แชร์รูปและเอกสาร',
+      preview + (openDocBtn ? '<div class="vo-macts" style="justify-content:flex-start;margin-bottom:10px;">' + openDocBtn + '</div>' : '') + loHtml('desk:' + deskKey, sd.lo && hasDesk(sd) ? 1 : 0) + formHtml, 'desk:' + deskKey
+    );
+    if (isDeskImgPath(sd.img) && !cachedUrl) {
+      var wantRef = sd.img;
+      loadDeskImgUrl(wantRef, function (u) {
+        var holder = q('#viewVOffice .vo-modal [data-desk-img-load]');
+        if (!holder || holder.getAttribute('data-desk-img-load') !== wantRef) return;
+        holder.innerHTML = u ? ('<img src="' + esc(u) + '" alt="ภาพบนจอคอม">') : '<p class="vo-mut">⚠️ โหลดรูปไม่สำเร็จ</p>';
+      });
+    }
+  }
+  function openRoomProjector(rm) {
+    var rMtgs = mtgData.byRoom[rm.id] || [], live = mtgData.liveRooms[rm.id], inRoom = actors.filter(function (a) { return a.roomId === rm.id; });
+    openScreenModal('📽️ จอโปรเจคเตอร์ · ' + esc(rm.name),
+      '<div class="vo-proj-screen"><div class="vo-proj-tag">' + (live ? ('🔴 กำลังประชุมอยู่ · เหลือ ' + live.leftMin + ' นาที') : '🟢 ห้องว่างขณะนี้') + '</div><h4>' + esc(live ? live.title : rm.name) + '</h4><p>' + esc(live ? ('เวลา ' + live.time + ' · ผู้เข้าร่วม: ' + (live.attendees.join(', ') || 'ทีม QE')) : ('จำนวนประชุมจองวันนี้: ' + rMtgs.length + ' รอบ')) + '</p></div>' +
+      '<div class="vo-mgrid"><div><h5>👥 อยู่ในห้อง (' + inRoom.length + ')</h5><p>' + (inRoom.length ? inRoom.map(function (x) { return esc(x.nick) + (x.hand ? ' ✋' : ''); }).join(' · ') : 'ยังไม่มีคนในห้อง') + '</p></div>' +
+        '<div><h5>📅 ตารางห้องนี้วันนี้</h5>' + (rMtgs.length ? '<ul class="vo-mlist">' + rMtgs.map(function (m) { return '<li class="' + (m.isNow ? 'now' : '') + '"><span>' + esc(m.time) + '</span><b>' + esc(m.title) + '</b></li>'; }).join('') + '</ul>' : '<p class="vo-mut">ไม่มีประชุมจองวันนี้</p>') + '</div></div>' +
+      '<div class="vo-macts"><button type="button" class="btn-p" data-vo="toggle-hand">' + (myPref.hand ? '✋ เอามือลง' : '✋ ยกมือในห้องประชุม') + '</button><button type="button" class="btn-g" data-vo="goto-meet">🗓️ เปิดหน้าประชุมเต็ม</button></div>'
+    );
+  }
+  function openLineMonitor(bay) {
+    tourSeen('line');
+    var st = lineStatus(bay.no), ic = st.ic;
+    var andonBadge = LV[st.level].ico + ' ' + LV[st.level].txt;
+    var reasonHtml = (st.reasons && st.reasons.length)
+      ? '<div class="vo-psec"><h5>🚨 รายการแจ้งเตือน Digital Andon (' + st.reasons.length + ')</h5><ul class="vo-tlist">' + st.reasons.map(function (r, ri) { return '<li class="' + (ri < st.redN ? 'late' : '') + '"><b>' + esc(r) + '</b></li>'; }).join('') + '</ul></div>'
+      : '';
+    var icHtml = ic
+      ? ('<div class="vo-ic-kpis"><div><small>วันที่ล่าสุด</small><b>' + esc((ic.latest && ic.latest.date) || '-') + '</b></div><div><small>%OEE ล่าสุด</small><b>' + (ic.latest && ic.latest.oee != null ? (ic.latest.oee + '%') : '-') + '</b></div><div><small>%NG ล่าสุด</small><b>' + (ic.latest && ic.latest.pctNg != null ? (ic.latest.pctNg + '%') : '-') + '</b></div><div><small>ปัญหาค้าง</small><b style="color:' + (ic.openIssues.length ? '#dc2626' : '#16a34a') + '">' + ic.openIssues.length + ' รายการ</b></div></div>' +
+        (ic.openIssues.length ? '<ul class="vo-tlist">' + ic.openIssues.slice(0, 4).map(function (it) { return '<li class="late"><b>' + esc(it.title || 'ปัญหา') + '</b><small>วันที่ ' + esc(it.date || '-') + (it.qty ? (' · NG ' + it.qty) : '') + '</small></li>'; }).join('') + '</ul>' : '<p class="vo-ok">✅ ไม่มีปัญหาค้างใน Initial Control</p>'))
+      : '<p class="vo-mut">ไลน์นี้ยังไม่ได้ผูกข้อมูลในแท็บ Initial Control</p>';
+    openScreenModal('🏭 หน้าจอมอนิเตอร์ไลน์ · ' + esc(bay.no),
+      '<div class="vo-proj-screen vo-proj-line ' + (st.level === 'red' ? 'vo-proj-red' : st.level === 'amber' ? 'vo-proj-amb' : '') + '"><div class="vo-proj-tag">' + andonBadge + ' · ' + esc(bay.grp || 'ABS') + '</div><h4>' + esc(bay.no + ' · ' + (bay.name || 'ABS Production Line')) + '</h4><p>Part / Model: ' + esc(bay.part || '-') + '</p></div>' +
+      reasonHtml +
+      '<div class="vo-psec"><h5>📊 ข้อมูล Initial Control ล่าสุด (%OEE / %NG)</h5><p class="vo-mut">' + esc(st.note) + '</p>' + icHtml + '</div>' +
+      '<div class="vo-macts"><button type="button" class="btn-p" data-vo="goto-initctl">📈 เปิดหน้า Initial Control เต็ม</button></div>'
+    );
+  }
+
+  /* ---------- Live 2D Mini-Map Radar Renderer ---------- */
+  function renderMiniMap(me) {
+    if (!showMiniMap) return;
+    var mc = q('#viewVOffice .vo-mm-cv'); if (!mc) return;
+    var c = mc.getContext('2d'), Ww = mc.width, Hh = mc.height;
+    function mx(wx) { return ((wx - W_MIN_X) / (W_MAX_X - W_MIN_X)) * (Ww - 12) + 6; }
+    function mz(wz) { return ((wz - W_MIN_Z) / (W_MAX_Z - W_MIN_Z)) * (Hh - 12) + 6; }
+    c.clearRect(0, 0, Ww, Hh);
+    c.fillStyle = 'rgba(15,23,42,0.88)'; c.fillRect(0, 0, Ww, Hh);
+    /* Draw 5 color-coded zones */
+    ZONES.forEach(function (z) {
+      var x1 = mx(z.x1), y1 = mz(z.z1), x2 = mx(z.x2), y2 = mz(z.z2);
+      c.fillStyle = z.acc + '2e'; c.fillRect(x1, y1, x2 - x1, y2 - y1);
+      c.strokeStyle = z.acc + 'bb'; c.lineWidth = 1.2; c.strokeRect(x1, y1, x2 - x1, y2 - y1);
+      c.font = '700 8.5px "Segoe UI",sans-serif'; c.fillStyle = '#e2e8f0'; c.textAlign = 'left'; c.textBaseline = 'top';
+      var lbl = z.id === 'office' ? 'Office' : z.id === 'meeting' ? 'ประชุม' : z.id === 'gemba' ? 'Gemba' : z.id === 'qc' ? 'QC' : 'พัก';
+      c.fillText(lbl, x1 + 3, y1 + 2);
+    });
+    /* Highlight live meeting rooms in red + Gemba lines with live Andon colors */
+    ROOMS.forEach(function (r) {
+      if (!mtgData.liveRooms[r.id]) return;
+      var rx = mx(r.cx - r.w / 2), ry = mz(r.cz - r.d / 2), rw = mx(r.cx + r.w / 2) - rx, rh = mz(r.cz + r.d / 2) - ry;
+      c.fillStyle = 'rgba(239,68,68,0.55)'; c.fillRect(rx, ry, rw, rh);
+    });
+    LINES.forEach(function (bay) {
+      var st = lineStatus(bay.no); if (st.level === 'green') return;
+      c.fillStyle = st.level === 'red' ? '#ef4444' : st.level === 'amber' ? '#f59e0b' : '#64748b';
+      c.beginPath(); c.arc(mx(bay.cx), mz(bay.cz), 2.5, 0, Math.PI * 2); c.fill();
+    });
+    /* Draw active GPS route on Mini-Map */
+    if (me && me.path && me.path.length) {
+      c.strokeStyle = '#38bdf8'; c.lineWidth = 1.8; c.setLineDash([3, 2]);
+      c.beginPath(); c.moveTo(mx(me.x), mz(me.z));
+      me.path.forEach(function (pt) { c.lineTo(mx(pt.x), mz(pt.z)); });
+      c.stroke(); c.setLineDash([]);
+    }
+    /* Draw all teammates */
+    actors.forEach(function (a) {
+      var px = mx(a.x), py = mz(a.z);
+      if (a.isMe) {
+        var dir = camMode === 'orbit' ? (a.yaw || 0) : (camRig.fpYaw + Math.PI);
+        c.save(); c.translate(px, py); c.rotate(-dir);
+        c.fillStyle = '#38bdf8'; c.beginPath(); c.moveTo(0, 6.5); c.lineTo(-4.2, -4.5); c.lineTo(4.2, -4.5); c.closePath(); c.fill();
+        c.strokeStyle = '#ffffff'; c.lineWidth = 1.2; c.stroke(); c.restore();
+      } else {
+        c.fillStyle = a.halo === 'dnd' ? '#ef4444' : a.online ? '#4ade80' : '#94a3b8';
+        c.beginPath(); c.arc(px, py, 3.3, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = '#0f172a'; c.lineWidth = 1; c.stroke();
+      }
+    });
+  }
+
+  /* The guide stays until the avatar arrives, also when the user walks by hand */
+  var guide = null, guideMesh = null, guideTxt = '', guidePts = null, guideAt = 0;
+  function startGuide(x, z, opts) {
+    var ln = opts && opts.lineNo, rm = opts && opts.roomId ? ROOMS.filter(function (r) { return r.id === opts.roomId; })[0] : null;
+    guide = (ln || rm) ? { x: x, z: z, lineNo: ln || '', room: rm, label: ln ? '🏭 ' + ln : '🗓️ ' + rm.short, follow: true } : null; guidePts = null;
+  }
+  function showLineCard(no) { tourSeen('line'); ackAsk = ''; markSeen(no); selectedLineNo = no; selectedId = ''; selectedRoomId = ''; renderInspector(); toggleSide(true); }
+  function openGuideCard() {
+    if (!guide) return;
+    if (guide.lineNo) showLineCard(guide.lineNo); else { selectedRoomId = guide.room.id; selectedId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); }
+  }
+  function updateGuideChip(txt) {
+    if (txt === guideTxt) return; guideTxt = txt;
+    var el = q('#viewVOffice .vo-guide'); if (!el) return;
+    el.classList.toggle('show', !!txt); if (!txt) { el.innerHTML = ''; return; }
+    if (!el.firstChild) el.innerHTML = '<span></span><button type="button" data-vo-guide="open">ดูข้อมูลเลย</button><button type="button" data-vo-guide="stop" aria-label="หยุดนำทาง" title="หยุดนำทาง">✕</button>';
+    el.firstChild.textContent = txt;
+  }
+  function updateGpsVisual(me, tSec) {
+    if (!gpsLine || !gpsBeacon) return;
+    gpsLine.visible = false; /* drawn as moving arrows */
+    var walking = me && ((me.path && me.path.length) || Math.hypot(me.tx - me.x, me.tz - me.z) >= 2.2);
+    if (guide && me && Math.hypot(guide.x - me.x, guide.z - me.z) < 1.6) {
+      if (play && play.type !== 'gemba') guide = null; /* the show keeps the camera */
+      else {
+      if (camMode === 'orbit') { camRig.ttx = guide.x; camRig.ttz = guide.z - (guide.lineNo ? 2.8 : 0); }
+      if (!guide.quiet) openGuideCard(); guide = null; }
+      walking = false;
+    }
+    if (!me || (!guide && !walking)) { gpsBeacon.visible = false; if (guideMesh) guideMesh.visible = false; updateGuideChip(''); return; }
+    var now = performance.now(), route;
+    if (me.path && me.path.length) route = me.path;
+    else if (guide) { if (!guidePts || now - guideAt > 350) { guidePts = buildDoorwayPath(me.x, me.z, guide.x, guide.z); guideAt = now; } route = guidePts; }
+    else route = [{ x: me.tx, z: me.tz }];
+    if (!guideMesh) {
+      var sh = new T.Shape(); sh.moveTo(-0.5, -0.32); sh.lineTo(0, 0.12); sh.lineTo(0.5, -0.32); sh.lineTo(0.5, 0.06); sh.lineTo(0, 0.5); sh.lineTo(-0.5, 0.06); sh.closePath();
+      var sg = new T.ShapeGeometry(sh); sg.rotateX(Math.PI / 2); sg.scale(1.5, 1, 1.5);
+      guideMesh = new T.InstancedMesh(sg, new T.MeshBasicMaterial({ color: '#0a2fd0', side: T.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false, toneMapped: false, fog: false }), 90);
+      guideMesh.frustumCulled = false; scene.add(guideMesh);
+    }
+    var GAP = 1.9, left = GAP * ((tSec * 1.6) % 1) + 0.7, n = 0, len = 0, ax = me.x, az = me.z, mx = new T.Matrix4();
+    route.forEach(function (p) {
+      var dx = p.x - ax, dz = p.z - az, L = Math.hypot(dx, dz); if (L < 0.01) return;
+      for (var s = left; s < L && n < 90; s += GAP) { mx.makeRotationY(Math.atan2(dx, dz)); mx.setPosition(ax + dx * s / L, 0.4, az + dz * s / L); guideMesh.setMatrixAt(n++, mx); }
+      left = (s === undefined ? left : s) - L; len += L; ax = p.x; az = p.z;
+    });
+    guideMesh.count = n; guideMesh.instanceMatrix.needsUpdate = true; guideMesh.visible = n > 0;
+    gpsBeacon.position.set(ax, 0.42, az); gpsBeacon.scale.setScalar(1.35 + 0.3 * Math.sin(tSec * 6)); gpsBeacon.visible = true;
+    updateGuideChip(guide ? '🧭 ไป ' + guide.label + ' · อีก ' + Math.max(1, Math.round(len)) + ' ม.' : '');
+  }
+
+  /* ---------- v270: missions from real work, Gemba Walk, Asakai, %OEE replay, Top-defect boss (read only) ---------- */
+  var play = null, replay = null, bosses = [], bossKey = null, missions = [], miAll = false, playH = '';
+  function meA() { return actors.filter(function (a) { return a.isMe; })[0] || null; }
+  function bayOf(no) { return LINES.filter(function (b) { return b.no === no; })[0] || null; }
+  function addDays(ymd, n) { var d = new Date(ymd + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function thDay(ymd, wd) { var d = new Date(ymd + 'T12:00:00'); return isFinite(d) ? d.toLocaleDateString('th-TH', wd ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short' }) : ymd; }
+  function icRaw() { try { var s = JSON.parse(localStorage.getItem('qe_initctl_v1') || 'null'); return s && Array.isArray(s.lines) ? s : null; } catch (e) { return null; } }
+  function icLine(s, no) { var c = normLineCode(no); return s ? s.lines.filter(function (l) { return l && normLineCode(l.name || l.id) === c; })[0] || null : null; }
+  function alertLines() {
+    return LINES.filter(function (b) { var l = liveStatus(b.no).level; return l === 'red' || l === 'amber'; })
+      .sort(function (a, b) { return (ackOf(a.no) ? 1 : 0) - (ackOf(b.no) ? 1 : 0) || (liveStatus(b.no).level === 'red' ? 1 : 0) - (liveStatus(a.no).level === 'red' ? 1 : 0); });
+  }
+
+  /* Defects of a line: 7 days up to its newest data, compared with the 7 days before. Old data gives nothing. */
+  function lineDefects(s, no) {
+    var L = icLine(s, no); if (!L) return null;
+    var td = todayYmd(), days = (s.days && s.days[L.id]) || {}, iss = ((s.issues && s.issues[L.id]) || []).filter(function (x) { return x && x.date && x.date <= td; });
+    var end = Object.keys(days).filter(function (d) { var r = days[d] || {}; return d <= td && (r.oee != null || r.out != null); }).concat(iss.map(function (x) { return x.date; })).sort().pop();
+    if (!end || dayGap(end) > OEE_STALE_DAYS) return null;
+    var from = addDays(end, -6), prevFrom = addDays(end, -13), by = {}, total = 0;
+    iss.forEach(function (x) {
+      var n = Number(x.qty) || 0, t = String(x.title || '-').replace(/\s+/g, ' ').trim(), k = t.toLowerCase(); if (n <= 0 || x.date < prevFrom) return;
+      var g = by[k] = by[k] || { title: t, qty: 0, prev: 0, n: 0, done: 0 };
+      if (x.date < from) { g.prev += n; return; }
+      g.qty += n; total += n; g.n++;
+      if (Array.isArray(x.actions) && x.actions.length ? x.actions.every(function (a) { return a.done; }) : x.done) g.done++;
+    });
+    var list = Object.keys(by).map(function (k) { return by[k]; }).filter(function (g) { return g.qty > 0; }).sort(function (a, b) { return b.qty - a.qty; });
+    return list.length ? { list: list, total: total, from: from, end: end } : null;
+  }
+  function trendTxt(g) { return !g.prev ? 'ไม่พบใน 7 วันก่อนหน้า' : g.qty < g.prev ? '▼ ลดจาก ' + g.prev + ' ชิ้น' : g.qty > g.prev ? '▲ เพิ่มจาก ' + g.prev + ' ชิ้น' : 'เท่ากับ 7 วันก่อนหน้า'; }
+  function defectHtml(no) {
+    var d = lineDefects(icRaw(), no); if (!d) return '';
+    return '<div class="vo-psec"><h5>👾 Top defect · ' + esc(thDay(d.from)) + ' – ' + esc(thDay(d.end)) + '</h5><ul class="vo-tlist">' + d.list.slice(0, 3).map(function (g) {
+      return '<li><b>' + esc(g.title) + ' · NG ' + g.qty + ' ชิ้น</b><small>' + trendTxt(g) + ' · Action ปิดแล้ว ' + g.done + '/' + g.n + '</small>' + fixedBefore(g.title) + '</li>';
+    }).join('') + '</ul></div>';
+  }
+  function openBossModal(no) {
+    openScreenModal('👾 Top defect · ' + esc(no), (defectHtml(no) || '<p class="vo-mut">ไม่มีข้อมูล NG ใน 7 วันล่าสุด</p>') +
+      '<p class="vo-mut">ตัวใหญ่ = NG มาก · ตัวจะเล็กลงเมื่อจำนวน NG ลดลง · ข้อมูลจาก Initial Control</p>' +
+      '<div class="vo-macts"><button type="button" class="btn-p" data-vo="goto-initctl">📈 เปิด Initial Control</button></div>');
+  }
+  function bossSize(q) { return Math.max(0.65, Math.min(1.6, 0.55 + 0.2 * Math.log(1 + q) / Math.LN2)); }
+  function computeBosses() {
+    var s = icRaw(), out = [];
+    if (s && !replay) LINES.forEach(function (b) { var d = lineDefects(s, b.no); if (d) out.push({ no: b.no, bay: b, g: d.list[0] }); });
+    out.sort(function (a, b) { return b.g.qty - a.g.qty; }); out = out.slice(0, 3);
+    var key = JSON.stringify(out.map(function (b) { return [b.no, b.bay.cx, b.bay.cz, b.g]; }));
+    if (key === bossKey || !scene || !T) return; bossKey = key;
+    bosses.forEach(function (b) { scene.remove(b.grp); disposeObj3D(b.grp); });
+    interactables = interactables.filter(function (m) { return !(m.userData && m.userData.voKind === 'boss'); });
+    bosses = out.map(function (b, i) {
+      var g = new T.Group(), m = function (c, em) { return new T.MeshStandardMaterial({ color: c, emissive: em || '#000000', emissiveIntensity: em ? 0.35 : 0, roughness: 0.45, flatShading: true }); };
+      var add = function (geo, mat, x, y, z, rx, rz) { var o = new T.Mesh(geo, mat); o.position.set(x, y, z); o.rotation.x = rx || 0; o.rotation.z = rz || 0; g.add(o); return o; };
+      var skin = m('#7c3aed', '#5b21b6'), dark = m('#2e1065'), eye = new T.MeshBasicMaterial({ color: '#fef08a', toneMapped: false }), pup = new T.MeshBasicMaterial({ color: '#1e1b4b' });
+      var body = add(new T.IcosahedronGeometry(0.95, 1), skin, 0, 0, 0); body.castShadow = true; body.scale.y = 0.88;
+      [-1, 1].forEach(function (sd) {
+        add(new T.ConeGeometry(0.2, 0.75, 6), dark, sd * 0.55, 0.92, 0, 0, -sd * 0.42);
+        add(new T.SphereGeometry(0.22, 10, 8), eye, sd * 0.36, 0.16, 0.8); add(new T.SphereGeometry(0.1, 8, 6), pup, sd * 0.33, 0.13, 0.99);
+        add(new T.ConeGeometry(0.16, 0.5, 5), skin, sd * 1.02, -0.18, 0.1, 0, -sd * 1.9);
+      });
+      add(new T.BoxGeometry(0.62, 0.1, 0.1), pup, 0, -0.3, 0.86);
+      [-0.18, 0.18].forEach(function (x) { add(new T.ConeGeometry(0.07, 0.17, 4), eye, x, -0.4, 0.9, Math.PI); });
+      mergeStill(g, [], [], [body]);
+      var sc = bossSize(b.g.qty), wrap = new T.Group(); g.scale.setScalar(sc); wrap.add(g);
+      var t = b.g.title.length > 22 ? b.g.title.slice(0, 21) + '…' : b.g.title;
+      var sg = makeSignSprite('👾 ' + t + ' · NG ' + b.g.qty, 'rgba(76,29,149,0.95)', '#ffffff', '#c4b5fd', 330, 60, 4.6);
+      sg.position.set(0, 1.15 + sc * 2.1, 0); wrap.add(sg); addSign(sg, 30, 0.36, 1.5);
+      wrap.position.set(b.bay.cx - 4.7, 0, b.bay.cz + 1.5); scene.add(wrap);
+      body.userData = { voKind: 'boss', voRef: b.no }; sg.userData = { voKind: 'boss', voRef: b.no }; interactables.push(body, sg);
+      return { no: b.no, g: b.g, grp: wrap, m: g, h: 0.55 + sc, ph: i * 1.7 };
+    });
+  }
+  function stepBosses(tSec) { bosses.forEach(function (b) { b.m.position.y = b.h + (tSec ? Math.sin(tSec * 1.9 + b.ph) * 0.16 : 0); b.m.rotation.y = tSec ? Math.sin(tSec * 0.8 + b.ph) * 0.4 : 0; }); }
+
+  /* Missions: rebuilt from the data every time, so one disappears by itself when the real work is closed */
+  function buildMissions() {
+    var out = [], me = meA(), now = nowMin(), td = todayYmd();
+    if (me) {
+      me.mtgs.filter(function (m) { return m.s >= 0 && (m.isNow || (m.s > now && m.s - now <= 60)); }).sort(function (a, b) { return a.s - b.s; }).slice(0, 2).forEach(function (m) {
+        out.push({ k: 'm' + m.s + m.title, ico: '🗓️', t: m.title, p: me.roomId && me.roomId === m.roomId ? 8 : m.isNow || m.s - now <= 15 ? 0 : 5, d: (m.isNow ? 'กำลังประชุม · ' : 'อีก ' + (m.s - now) + ' นาที · ') + m.roomRaw, room: m.roomId, line: m.lineNo && bayOf(m.lineNo) ? m.lineNo : '' });
+      });
+      var due = me.tasks.items.filter(function (r) { return r.due && r.due <= td; });
+      due.slice(0, 4).forEach(function (r, i) {
+        var ln = LINES.filter(function (b) { return r.codes && r.codes[normLineCode(b.no)]; })[0], g = dayGap(r.due);
+        out.push({ k: 't' + i + r.issue, p: r.late ? 2 : 4, ico: r.late ? '🔴' : '🟠', t: r.issue, d: 'งานของคุณ · ' + (r.late ? 'เลยกำหนด ' + g + ' วัน' : 'ครบวันนี้') + (ln ? ' · ' + ln.no : ''), line: ln ? ln.no : '', desk: true });
+      });
+      if (due.length > 4) out.push({ k: 'tmore', p: 7, ico: '📥', t: 'งานของคุณอีก ' + (due.length - 4) + ' รายการ', d: 'ครบหรือเลยกำหนดแล้ว · เปิดหน้างานของฉัน', work: true });
+    }
+    alertLines().forEach(function (b) {
+      var st = liveStatus(b.no);
+      out.push({ k: 'l' + b.no, p: ackOf(b.no) ? 6 : st.level === 'red' ? 1 : 3, ico: LV[st.level].ico, t: b.no + ' · ' + (b.name || 'ABS Line'), d: st.reasons[0].replace(/^[^\s]+\s/, '') + (st.reasons.length > 1 ? ' (+' + (st.reasons.length - 1) + ')' : '') + (ackShort(b.no) ? ' · ' + ackShort(b.no) : ''), line: b.no, isLine: true });
+    });
+    out.forEach(function (m, i) { m.i = i; }); /* soon meeting, red line nobody took, own late work, amber line ... */
+    return out.sort(function (a, b) { return a.p - b.p || a.i - b.i; });
+  }
+  function renderMissions() {
+    var bd = q('#viewVOffice .vo-mi-n'), box = q('#viewVOffice .vo-milist'); if (!bd || !box) return;
+    missions = buildMissions();
+    var n = String(missions.length), al = missions.filter(function (m) { return m.isLine; });
+    if (bd.textContent !== n) { bd.textContent = n; bd.hidden = !missions.length; }
+    var hasData = (taskCache._total || 0) > 0 || LINES.some(function (b) { return liveStatus(b.no).ic; });
+    var h = (miAll ? missions : missions.slice(0, 5)).map(function (m) {
+      return '<button type="button" class="vo-mi" data-vo-mi="' + esc(m.k) + '"><b>' + m.ico + '</b><span>' + esc(m.t) + '<small>' + esc(m.d) + '</small></span></button>';
+    }).join('') + (missions.length > 5 ? '<button type="button" class="vo-mi vo-mi-all" data-vo-miall aria-expanded="' + miAll + '">' + (miAll ? 'ย่อเหลือ 5 เรื่อง' : 'ดูทั้งหมด (' + missions.length + ')') + '</button>' : '');
+    if (!missions.length) h = '<p class="vo-mut">' + (hasData ? '✅ ไม่มีเรื่องค้างตอนนี้' : 'ยังไม่มีข้อมูลงานในเครื่องนี้') + '</p>';
+    var gb = q('#viewVOffice [data-vo-play="gemba"] small'), gt = al.length ? 'เดินตรวจไลน์ที่เตือน ' + al.length + ' ไลน์' : 'ไม่มีไลน์ที่เตือน'; if (gb && gb.textContent !== gt) gb.textContent = gt;
+    if (box._h === h) return; box._h = h;
+    var fk = D.activeElement && box.contains(D.activeElement) ? D.activeElement.getAttribute('data-vo-mi') : ''; box.innerHTML = h;
+    if (fk) { var fb = qa('.vo-mi', box).filter(function (b) { return b.getAttribute('data-vo-mi') === fk; })[0] || q('.vo-mi', box); if (fb) fb.focus(); }
+  }
+  function openWork() { closeOffice(false); var bW = qa('#qe105Sb .qe105-mid .qe105-it').filter(function (b) { return /งานของฉัน/.test(b.textContent || ''); })[0] || D.getElementById('tabW'); if (bW) bW.click(); }
+  function goLine(no) {
+    var bay = bayOf(no); if (!bay) return;
+    walkMeTo(bay.cx, bay.cz + 2.8, { status: 'gemba', lineNo: no, roomId: '' });
+    if (guide) { toggleSide(false); if (camMode === 'orbit') camRig.tdist = 24; }
+    else { lookAt3D(bay.cx, bay.cz, 18); showLineCard(no); } /* no own avatar: the camera goes there */
+  }
+  function lookAt3D(x, z, dist) { if (camMode !== 'orbit') setCamMode('orbit', true); if (guide) guide.follow = false; camRig.ttx = x; camRig.ttz = z; camRig.tdist = dist; camRig.tpitch = 0.5; }
+  function goMission(k) {
+    var m = missions.filter(function (x) { return x.k === k; })[0]; if (!m) return;
+    if (m.line) { goLine(m.line); return; }
+    var rm = m.room && ROOMS.filter(function (r) { return r.id === m.room; })[0];
+    if (rm) { walkMeTo(rm.cx, rm.cz + 1.4, { status: 'meeting', roomId: rm.id, lineNo: '' }); toggleSide(false); if (camMode === 'orbit') camRig.tdist = 24; return; }
+    if (m.work) { openWork(); return; }
+    var me = meA(); setMyStatus('office'); if (me) { selectedId = me.id; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); }
+  }
+
+  /* ---------- v275: third-person zoom, camera that is not blocked, "do next" card, first-time guide ---------- */
+  var OCC = [], cam3 = { d: 11, td: 11, seen: false, ky: 0, kp: 0.42, fly: 0, x: null, z: 0, yaw: 0, pit: 0.42, saveTm: 0 }, D3_MIN = 5.5, D3_MAX = 60;
+  if (myPref.d3) cam3.d = cam3.td = myPref.d3;
+  function segHits(x0, y0, z0, x1, y1, z1, b) { /* where the line avatar -> camera enters box b (0..1), or 2 */
+    var t0 = 0, t1 = 1, o = [x0, y0, z0], d = [x1 - x0, y1 - y0, z1 - z0], lo = [b.x1, b.y0 || 0, b.z1], hi = [b.x2, b.h, b.z2];
+    for (var i = 0; i < 3; i++) {
+      if (Math.abs(d[i]) < 1e-6) { if (o[i] < lo[i] || o[i] > hi[i]) return 2; continue; }
+      var a = (lo[i] - o[i]) / d[i], c = (hi[i] - o[i]) / d[i]; if (a > c) { var q0 = a; a = c; c = q0; }
+      if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) return 2;
+    }
+    return t0;
+  }
+  function camHit(x, z, yaw, pitch, d) {
+    var cp = Math.cos(pitch) * d, cx = x + Math.sin(yaw) * cp, cy = 1.9 + Math.sin(pitch) * d, cz = z + Math.cos(yaw) * cp, best = 2;
+    for (var i = 0; i < OCC.length; i++) {
+      var b = OCC[i]; if (b.g && !b.g.visible) continue; /* season off */
+      if (!b.y0 && x > b.x1 && x < b.x2 && z > b.z1 && z < b.z2) continue;
+      var t = segHits(x, 1.25, z, cx, cy, cz, b); if (t < best) best = t;
+    }
+    return best;
+  }
+  /* The user is the only one who turns, tilts and zooms: nothing here may change these three, not even a wall in the way
+     (your own name tag shows through walls instead) */
+  function stepThirdCam(me, dt, ck) {
+    var quick = ck >= 1, k = Math.min(1, dt * 16), c3 = cam3;
+    if (c3.x === null) { c3.x = me.x; c3.z = me.z; c3.yaw = camRig.fpYaw; c3.pit = camRig.fpPitch; c3.d = c3.td; c3.fly = 0.9; }
+    else if (Math.hypot(me.x - c3.x, me.z - c3.z) > 12) { c3.x = me.x; c3.z = me.z; } /* moved to another place at once: the view goes along */
+    c3.x += (me.x - c3.x) * k; c3.z += (me.z - c3.z) * k; c3.d += (c3.td - c3.d) * ck;
+    c3.yaw += (camRig.fpYaw - c3.yaw) * k; c3.pit += (camRig.fpPitch - c3.pit) * k; c3.seen = true; c3.ky = camRig.fpYaw; c3.kp = camRig.fpPitch;
+    var d = c3.d, cp = Math.cos(c3.pit) * d;
+    _v3Tmp.set(c3.x + Math.sin(c3.yaw) * cp, Math.max(0.9, 1.9 + Math.sin(c3.pit) * d), c3.z + Math.cos(c3.yaw) * cp);
+    if (c3.fly > 0) { c3.fly -= dt; var f = 1 - Math.max(0, c3.fly) / 0.9; camera.position.lerp(_v3Tmp, quick ? 1 : Math.min(1, dt * (8 + 60 * f * f))); } /* fly in from the other view */
+    else camera.position.copy(_v3Tmp);
+    camera.lookAt(c3.x, 1.9, c3.z);
+  }
+  /* One zoom for the wheel, two fingers and the + / - buttons */
+  function zoomTo(dist) {
+    if (dress) dress.zoom = Math.max(0.55, Math.min(1.7, dist));
+    else if (camMode === 'orbit') camRig.tdist = Math.max(9, Math.min(115, dist));
+    else if (camMode === 'third') {
+      cam3.td = Math.max(D3_MIN, Math.min(D3_MAX, dist)); myPref.d3 = Math.round(cam3.td * 10) / 10;
+      clearTimeout(cam3.saveTm); cam3.saveTm = setTimeout(savePref, 700);
+    }
+  }
+  function zoomNow() { return dress ? dress.zoom : camMode === 'third' ? cam3.td : camRig.tdist; }
+
+  /* "Do next": the first item of the same mission list, with one main button */
+  var nxSkip = {}, tour = null, stripB = -1, stripH = -1;
+  function nextMission() {
+    var left = missions.filter(function (m) { return !nxSkip[m.k]; });
+    if (!left.length && missions.length) { nxSkip = {}; left = missions; }
+    return left[0] || null;
+  }
+  function putHtml(el, h) { /* rewrite only on change and keep the keyboard focus */
+    if (el._h === h) return; el._h = h;
+    var f = D.activeElement && el.contains(D.activeElement) ? (D.activeElement.getAttribute('data-vo-nx') || D.activeElement.getAttribute('data-vo-tour')) : '';
+    el.innerHTML = h;
+    if (f) { var b = q('[data-vo-nx="' + f + '"],[data-vo-tour="' + f + '"]', el) || q('button', el); if (b) b.focus(); }
+  }
+  function atMission(m) { return !!(m && m.line && nearTarget && nearTarget.kind === 'line' && nearTarget.ref.no === m.line); }
+  function renderNext() {
+    var el = q('#viewVOffice .vo-next'); if (!el) return;
+    var m = nextMission(), hide = !m || !!tour || !!play || !!guide, fold = !!myPref.nxFold;
+    el.classList.toggle('show', !hide); if (hide) return;
+    var go = m.line ? (atMission(m) ? 'เปิดข้อมูล' : 'พาไป') : m.room ? 'พาไป' : 'เปิดงาน';
+    putHtml(el, '<button type="button" class="vo-nx-hd" data-vo-nx="fold" aria-expanded="' + !fold + '" title="ย่อ/ขยาย">👉 สิ่งที่ควรทำต่อ <i>' + (fold ? '▸' : '▾') + '</i></button>' +
+      (fold ? '' : '<p><b>' + m.ico + '</b><span>' + esc(m.t) + '<small>' + esc(m.d) + '</small></span></p>' +
+      '<div class="vo-nx-bt"><button type="button" class="pri" data-vo-nx="go">' + go + '</button>' + (missions.length > 1 ? '<button type="button" data-vo-nx="skip">เรื่องอื่น</button>' : '') + '</div>'));
+  }
+  function onNext(k) {
+    var m = nextMission();
+    if (k === 'fold') { myPref.nxFold = myPref.nxFold ? 0 : 1; savePref(); }
+    else if (k === 'skip' && m) nxSkip[m.k] = 1;
+    else if (k === 'go' && m) { if (atMission(m)) showLineCard(m.line); else goMission(m.k); }
+    renderNext();
+  }
+
+  /* First-time guide by QE Navi: walk, open a line, find today's missions. Can be skipped, never comes back by itself */
+  function isTouch() { try { return W.matchMedia('(pointer:coarse)').matches; } catch (e) { return false; } }
+  function startTour() {
+    var me = meA(); endPlay(true); toggleSide(false); closeScreenModal(); guide = null;
+    tour = { step: me ? 1 : 2, x: me ? me.x : 0, z: me ? me.z : 0, line: '' };
+    if (me) setCamMode('third'); /* start behind your own avatar */
+    renderTour(); renderNext();
+  }
+  function endTour(done) {
+    if (!tour) return; if (tour.tm) clearTimeout(tour.tm); tour = null; myPref.tour = 1; savePref(); renderTour(); renderNext();
+    if (done) showZoneBanner('🎉 พร้อมใช้งานแล้ว');
+  }
+  function tourLine() {
+    var me = meA(), a = alertLines()[0]; if (a) return a.no;
+    return LINES.slice().sort(function (p, r) { return me ? Math.hypot(p.cx - me.x, p.cz - me.z) - Math.hypot(r.cx - me.x, r.cz - me.z) : 0; })[0].no;
+  }
+  function tourSeen(what) {
+    if (!tour) return;
+    if (what === 'walk' && tour.step === 1) tour.step = 2;
+    else if (what === 'line' && tour.step <= 2) { tour.step = 3; if (guide) guide = null; }
+    else if (what === 'mission' && tour.step === 3) { tour.step = 4; tour.tm = setTimeout(function () { endTour(false); }, 9000); }
+    else return;
+    renderTour();
+  }
+  function renderTour() {
+    var vw = D.getElementById('viewVOffice'), el = q('#viewVOffice .vo-coach'); if (!el) return;
+    vw.classList.toggle('vo-tour3', !!tour && tour.step === 3); el.classList.toggle('show', !!tour); if (!tour) { putHtml(el, ''); return; }
+    var me = meA(), s = tour.step, t = '', d = '', b = '', touch = isTouch(), total = me ? 3 : 2, n = me ? s : s - 1;
+    if (s === 1) { t = 'ลองเดินดู'; d = touch ? 'แตะที่พื้นตรงไหนก็ได้ ตัวละครจะเดินไปเอง' : 'คลิกที่พื้นตรงไหนก็ได้ ตัวละครจะเดินไปเอง'; }
+    else if (s === 2) {
+      var no = nearTarget && nearTarget.kind === 'line' ? nearTarget.ref.no : '';
+      if (no && !(me && me._moving)) { t = 'ถึง ' + no + ' แล้ว'; d = touch ? 'แตะปุ่มสีดำด้านล่างเพื่อเปิดข้อมูลไลน์' : 'กดปุ่ม Space บนคีย์บอร์ดเพื่อเปิดข้อมูลไลน์'; }
+      else if (guide) { t = 'กำลังเดินไป ' + tour.line; d = 'ลูกศรบนพื้นคือเส้นทาง รอสักครู่'; }
+      else { t = 'ไปดูไลน์ผลิต'; d = 'ไฟแดงหรือส้มคือไลน์ที่ต้องช่วยกันดู'; b = '<button type="button" class="pri" data-vo-tour="go">พาไป</button>'; }
+    }
+    else if (s === 3) { t = 'ดูงานวันนี้'; d = 'กดปุ่ม 🎯 ภารกิจ ด้านบน งานที่ต้องทำรวมอยู่ในนั้น'; }
+    else { t = 'พร้อมใช้งานแล้ว 🎉'; d = 'อยากดูวิธีใช้อีกครั้ง กด ☰ เมนู → ❓ สอนใช้'; b = '<button type="button" class="pri" data-vo-tour="end">เริ่มใช้งาน</button>'; }
+    putHtml(el, '<div class="vo-co-hd"><b>🚗 QE Navi</b>' + (s < 4 ? '<em>ขั้นที่ ' + n + '/' + total + '</em>' : '') + '</div><h4>' + esc(t) + '</h4><p>' + esc(d) + '</p>' +
+      '<div class="vo-nx-bt">' + b + (s < 4 ? '<button type="button" data-vo-tour="skip">ข้าม</button>' : '') + '</div>');
+  }
+  function onTour(k) {
+    if (k === 'start') { setPop(''); startTour(); return; }
+    if (k === 'skip') { endTour(false); return; }
+    if (k === 'end') { endTour(true); return; }
+    if (k === 'go' && tour) { tour.line = tourLine(); goLine(tour.line); if (guide) guide.quiet = true; renderTour(); }
+  }
+  /* A few times per second, from the frame loop */
+  function stepEasy(me) {
+    if (tour) {
+      if (tour.step === 1 && me && Math.hypot(me.x - tour.x, me.z - tour.z) > 1.4) tourSeen('walk');
+      renderTour();
+    }
+    renderNext(); autoBrief(me);
+    var st = q('#viewVOffice .vo-andon-bar'), r = st && st.getBoundingClientRect(), y = r && r.height ? Math.round(r.bottom + 10) : 0;
+    var ab = st && st.offsetHeight ? st.offsetTop + st.offsetHeight : 0; if (ab !== stripH) { stripH = ab; D.getElementById('viewVOffice').style.setProperty('--vo-ab', ab + 'px'); }
+    if (y !== stripB) { stripB = y; D.body.classList.toggle('vo-strip', !!y); D.body.style.setProperty('--vo-strip', y + 'px'); } /* QE Navi speaks below the Andon strip */
+  }
+
+  /* One card for the three modes: Gemba Walk, Asakai, replay */
+  function startPlay(type) {
+    endPlay(true); closeScreenModal(); toggleSide(false); toggleCustom(false); if (chatOpen) toggleMiniChat(false);
+    if (type === 'gemba') startGemba(); else if (type === 'asakai') startAsakai(); else if (type === 'replay') startReplay();
+    syncPlayUi(); renderPlay();
+    var fb = play && q('#viewVOffice .vo-play [data-vo-pl="next"], #viewVOffice .vo-play input'); if (fb && play.type !== 'gemba') setTimeout(function () { fb.focus(); }, 30);
+  }
+  function endPlay(silent) {
+    if (!play) return; var was = play; play = null; if (was.timer) clearInterval(was.timer);
+    if (replay) { replay = null; repaintLines(); computeBosses(); }
+    syncPlayUi(); renderPlay(); if (silent) return;
+    if (was.type === 'asakai' || was.type === 'replay') { if (camBack) backCam(); else focusZone3D('all'); }
+    if (was.type === 'gemba') openGembaSummary(was);
+  }
+  function syncPlayUi() { var vw = D.getElementById('viewVOffice'); if (vw) { vw.classList.toggle('vo-playing', !!play); vw.classList.toggle('vo-show', !!play && play.type !== 'gemba'); } }
+  function startGemba() {
+    var left = alertLines(), me = meA(), x = me ? me.x : -24, z = me ? me.z : 10, list = [];
+    if (!left.length) { showZoneBanner('✅ ตอนนี้ไม่มีไลน์ที่เตือน'); return; }
+    while (left.length) { /* overdue lines first, then the nearest one */
+      left.sort(function (a, b) { return (liveStatus(b.no).level === 'red' ? 1e4 : 0) - (liveStatus(a.no).level === 'red' ? 1e4 : 0) + Math.hypot(a.cx - x, a.cz - z) - Math.hypot(b.cx - x, b.cz - z); });
+      var b = left.shift(); list.push(b.no); x = b.cx; z = b.cz;
+    }
+    play = { type: 'gemba', list: list, i: 0, seen: {}, at: new Date() }; goLine(list[0]);
+  }
+  function markSeen(no) { if (play && play.type === 'gemba' && play.list.indexOf(no) >= 0 && !play.seen[no]) { play.seen[no] = 1; renderPlay(); } }
+  var GEMBA_HIST_KEY = 'ux_vo_gemba_hist';
+  function loadGembaHist() {
+    try {
+      var arr = JSON.parse(localStorage.getItem(GEMBA_HIST_KEY) || '[]'), cutoff = Date.now() - 7 * 864e5;
+      return Array.isArray(arr) ? arr.filter(function (x) { return x && x.ts && x.ts >= cutoff && Array.isArray(x.rows); }).slice(0, 14) : [];
+    } catch (e) { return []; }
+  }
+  function saveGembaRun(p) {
+    var d = p.at instanceof Date ? p.at : new Date(), n = Object.keys(p.seen || {}).length;
+    var rec = {
+      id: 'gw_' + Date.now(), ts: d.getTime(), ymd: todayYmd(), clock: pad(d.getHours()) + ':' + pad(d.getMinutes()),
+      seenCount: n, total: p.list.length, by: currentUserNick() || 'ทีม QE',
+      rows: p.list.map(function (no) {
+        var st = liveStatus(no);
+        return { no: no, seen: !!(p.seen && p.seen[no]), level: st.level, reasons: (st.reasons || []).slice(0, 3), ack: ackShort(no) || '' };
+      })
+    };
+    try {
+      var hist = [rec].concat(loadGembaHist()).slice(0, 14);
+      localStorage.setItem(GEMBA_HIST_KEY, JSON.stringify(hist));
+    } catch (e) {}
+    return rec;
+  }
+  function gembaRecText(rec) {
+    return 'Gemba Walk ' + thDay(rec.ymd, true) + ' ' + rec.clock + ' (ผู้ตรวจ: ' + (rec.by || 'ทีม QE') + ') · ดูแล้ว ' + rec.seenCount + '/' + rec.total + ' ไลน์\n' +
+      (rec.rows || []).map(function (r) {
+        return (r.seen ? '✅ ' : '⬜ ') + r.no + ': ' + ((r.reasons && r.reasons.length ? r.reasons.join(' / ') : 'ไม่มีเรื่องค้างแล้ว')) + (r.ack ? ' · ' + r.ack : '');
+      }).join('\n');
+  }
+  function exportGembaPng(rec) {
+    if (!rec || !Array.isArray(rec.rows)) return;
+    playSfx('shutter');
+    try {
+      var FONT = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif';
+      var rows = rec.rows, Ww = 960, rowH = 68, padX = 32, topH = 166, ftH = 44;
+      var Hh = topH + Math.max(1, rows.length) * (rowH + 10) + ftH + 18;
+      var cv = D.createElement('canvas'); cv.width = Ww; cv.height = Hh;
+      var c = cv.getContext('2d');
+      /* Background */
+      c.fillStyle = '#f8fafc'; c.fillRect(0, 0, Ww, Hh);
+      /* Header Gradient Banner */
+      var hg = c.createLinearGradient(0, 0, Ww, 108); hg.addColorStop(0, '#0f172a'); hg.addColorStop(0.55, '#1e3a8a'); hg.addColorStop(1, '#4f46e5');
+      c.fillStyle = hg; c.fillRect(0, 0, Ww, 102);
+      c.fillStyle = '#ffffff'; c.font = '800 26px ' + FONT; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText('🏭 QE Electronics · สรุปผล Gemba Walk', padX, 38);
+      c.fillStyle = '#bae6fd'; c.font = '600 16px ' + FONT;
+      c.fillText('วันที่ ' + thDay(rec.ymd, true) + ' เวลา ' + rec.clock + ' น.  ·  ผู้ตรวจ: ' + (rec.by || 'ทีม QE'), padX, 72);
+      /* Top-right progress badge */
+      c.fillStyle = 'rgba(255,255,255,0.16)'; rr2d(c, Ww - 224, 24, 192, 54, 14); c.fill();
+      c.fillStyle = '#fef08a'; c.font = '800 22px ' + FONT; c.textAlign = 'center';
+      c.fillText('ตรวจแล้ว ' + rec.seenCount + '/' + rec.total, Ww - 128, 51);
+      /* KPI Pills Row */
+      var redN = rows.filter(function (r) { return r.level === 'red'; }).length;
+      var ambN = rows.filter(function (r) { return r.level === 'amber'; }).length;
+      var ackN = rows.filter(function (r) { return !!r.ack; }).length;
+      var kpis = [
+        { bg: '#fef2f2', bd: '#fca5a5', fg: '#b91c1c', t: '🔴 เลยกำหนด ' + redN + ' ไลน์' },
+        { bg: '#fffbeb', bd: '#fcd34d', fg: '#b45309', t: '🟠 เฝ้าระวัง ' + ambN + ' ไลน์' },
+        { bg: '#ecfdf5', bd: '#6ee7b7', fg: '#047857', t: '✅ ตรวจครบ ' + rec.seenCount + '/' + rec.total },
+        { bg: '#eef2ff', bd: '#a5b4fc', fg: '#3730a3', t: '🙋 รับเรื่องแล้ว ' + ackN + ' ไลน์' }
+      ];
+      var kw = (Ww - padX * 2 - 30) / 4;
+      kpis.forEach(function (kp, ki) {
+        var kx = padX + ki * (kw + 10);
+        c.fillStyle = kp.bg; rr2d(c, kx, 114, kw, 38, 10); c.fill();
+        c.strokeStyle = kp.bd; c.lineWidth = 1.5; rr2d(c, kx, 114, kw, 38, 10); c.stroke();
+        c.fillStyle = kp.fg; c.font = '700 15px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(kp.t, kx + kw / 2, 133);
+      });
+      /* Line Rows */
+      rows.forEach(function (r, ri) {
+        var ry = topH + ri * (rowH + 10);
+        var stripe = r.level === 'red' ? '#dc2626' : r.level === 'amber' ? '#f59e0b' : '#16a34a';
+        c.fillStyle = '#ffffff'; rr2d(c, padX, ry, Ww - padX * 2, rowH, 12); c.fill();
+        c.strokeStyle = '#cbd5e1'; c.lineWidth = 1.2; rr2d(c, padX, ry, Ww - padX * 2, rowH, 12); c.stroke();
+        c.fillStyle = stripe; rr2d(c, padX, ry, 8, rowH, 6); c.fill();
+        c.fillStyle = '#0f172a'; c.font = '800 19px ' + FONT; c.textAlign = 'left'; c.textBaseline = 'middle';
+        c.fillText((r.seen ? '✅ ' : '⬜ ') + r.no, padX + 20, ry + 24);
+        var reasonTxt = (r.reasons && r.reasons.length ? r.reasons.join(' · ') : 'ไม่มีเรื่องค้างแล้ว');
+        if (reasonTxt.length > 74) reasonTxt = reasonTxt.slice(0, 73) + '…';
+        c.fillStyle = '#475569'; c.font = '600 14.5px ' + FONT;
+        c.fillText(reasonTxt, padX + 20, ry + 48);
+        if (r.ack) {
+          c.fillStyle = '#eef2ff'; rr2d(c, Ww - padX - 210, ry + 16, 196, 34, 17); c.fill();
+          c.strokeStyle = '#a5b4fc'; c.lineWidth = 1; rr2d(c, Ww - padX - 210, ry + 16, 196, 34, 17); c.stroke();
+          c.fillStyle = '#3730a3'; c.font = '700 13.5px ' + FONT; c.textAlign = 'center';
+          c.fillText(r.ack.slice(0, 24), Ww - padX - 112, ry + 33);
+        }
+      });
+      /* Footer Watermark */
+      c.fillStyle = '#64748b'; c.font = '600 13px ' + FONT; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('Siam Aisin · QE Electronics Daily Job Tracker · Virtual Office 3D', Ww / 2, Hh - 22);
+      var a = D.createElement('a');
+      a.href = cv.toDataURL('image/png');
+      a.download = 'QE-GembaWalk-' + String(rec.ymd || todayYmd()).replace(/-/g, '') + '-' + String(rec.clock || '0000').replace(':', '') + '.png';
+      D.body.appendChild(a); a.click(); a.remove();
+      say('📷 บันทึกภาพสรุป Gemba Walk (PNG) เรียบร้อยแล้ว!');
+    } catch (e) { say('⚠️ ไม่สามารถสร้างภาพ PNG บนเบราว์เซอร์นี้'); }
+  }
+  function openGembaSummaryRec(rec, fromHist) {
+    if (!rec) return;
+    openScreenModal('🏭 สรุป Gemba Walk · ดูแล้ว ' + rec.seenCount + '/' + rec.total + ' ไลน์',
+      '<p class="vo-mut" style="margin-bottom:8px;">📅 ' + esc(thDay(rec.ymd, true)) + ' เวลา ' + esc(rec.clock) + ' น. · ผู้ตรวจ: <b>' + esc(rec.by || 'ทีม QE') + '</b></p>' +
+      '<div class="vo-psec"><ul class="vo-tlist">' + (rec.rows || []).map(function (r) {
+        return '<li class="' + (r.level === 'red' ? 'late' : '') + '"><b>' + (r.seen ? '✅ ' : '⬜ ') + esc(r.no) + '</b><small>' + esc((r.reasons && r.reasons.length ? r.reasons.join(' · ') : 'ไม่มีเรื่องค้างแล้ว')) + (r.ack ? ' · ' + esc(r.ack) : '') + '</small></li>';
+      }).join('') + '</ul></div>' +
+      '<p class="vo-mut">💾 บันทึกประวัติไว้ในเครื่องนี้แล้ว (เก็บย้อนหลัง 7 วัน ไม่ขึ้น Cloud)</p>' +
+      '<div class="vo-macts">' +
+        '<button type="button" class="btn-p" data-vo-gemba-png>📷 บันทึกภาพสรุป (PNG)</button>' +
+        '<button type="button" class="btn-g" data-vo-copy>📋 คัดลอกสรุป</button>' +
+        '<button type="button" class="btn-g" data-vo="gemba-hist">' + (fromHist ? '◀ กลับประวัติ 7 วัน' : '📜 ประวัติ 7 วัน') + '</button>' +
+      '</div>', 'gemba-sum');
+    var cb = q('#viewVOffice [data-vo-copy]'); if (cb) cb._txt = gembaRecText(rec);
+    var pb = q('#viewVOffice [data-vo-gemba-png]'); if (pb) pb._rec = rec;
+  }
+  function openGembaSummary(p) {
+    var n = Object.keys(p.seen || {}).length; if (!n) return;
+    var rec = saveGembaRun(p); if (n >= p.list.length) earn('gemba', '1');
+    openGembaSummaryRec(rec, false);
+  }
+  function openGembaHistoryModal() {
+    var hist = loadGembaHist();
+    var body = hist.length
+      ? '<div class="vo-psec"><ul class="vo-tlist">' + hist.map(function (r) {
+          var redN = (r.rows || []).filter(function (x) { return x.level === 'red'; }).length;
+          return '<li style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+            '<div><b>🏭 ' + esc(thDay(r.ymd, true)) + ' · ' + esc(r.clock) + ' น.</b><small>ดูแล้ว ' + r.seenCount + '/' + r.total + ' ไลน์ · 🔴 ' + redN + ' · ผู้ตรวจ: ' + esc(r.by || 'ทีม QE') + '</small></div>' +
+            '<button type="button" class="btn-g" style="width:auto!important;flex:0 0 auto;padding:4px 10px!important;" data-vo-gw-open="' + esc(r.id) + '">ดู / โหลด PNG</button></li>';
+        }).join('') + '</ul></div><div class="vo-macts"><button type="button" class="btn-g" data-vo="gemba-hist-clr">🗑️ ล้างประวัติในเครื่อง</button><button type="button" class="btn-p" data-vo-play="gemba">🏭 เริ่มเดิน Gemba Walk ใหม่</button></div>'
+      : '<p class="vo-mut">ยังไม่มีประวัติ Gemba Walk ใน 7 วันล่าสุด — กดเริ่มเดินตรวจด้านล่าง เมื่อจบรอบระบบจะบันทึกเก็บไว้ในเครื่องนี้ให้อัตโนมัติครับ</p><div class="vo-macts"><button type="button" class="btn-p" data-vo-play="gemba">🏭 เริ่ม Gemba Walk</button></div>';
+    openScreenModal('📜 ประวัติ Gemba Walk (7 วันล่าสุด · เฉพาะเครื่องนี้)', body, 'gemba-hist');
+  }
+  function copyText(b) {
+    var ok = function () { b.textContent = '✅ คัดลอกแล้ว'; }, bad = function () { b.textContent = '⚠️ คัดลอกไม่ได้ ลองใหม่'; };
+    try { navigator.clipboard.writeText(b._txt || '').then(ok, bad); } catch (e) { bad(); }
+  }
+
+  function startAsakai() {
+    var cnt = { red: 0, amber: 0, green: 0, none: 0 }, al = alertLines(), late = (taskCache._allOpen || []).filter(function (t) { return t.late; }), s = icRaw(), st = [];
+    LINES.forEach(function (b) { cnt[liveStatus(b.no).level]++; });
+    var mt = mtgData.allToday.slice().sort(function (a, b) { return a.s - b.s; });
+    st.push({ t: '☀️ ภาพรวม ' + thDay(todayYmd(), true), zone: 'all', li: ['🔴 ไลน์เลยกำหนด ' + cnt.red + ' ไลน์', '🟠 ไลน์เฝ้าระวัง ' + cnt.amber + ' ไลน์', '🟢 ปกติ ' + cnt.green + ' ไลน์ · ⚪ ไม่มีข้อมูล %OEE ' + cnt.none + ' ไลน์', '📋 งานทีมเลยกำหนด ' + late.length + ' รายการ', '🗓️ ประชุมวันนี้ ' + mt.length + ' รายการ'] });
+    al.slice(0, 8).forEach(function (b) {
+      var ls = liveStatus(b.no), d = lineDefects(s, b.no);
+      st.push({ t: LV[ls.level].ico + ' ' + b.no + ' · ' + (b.name || 'ABS Line'), line: b.no, li: ls.reasons.concat(d ? ['👾 Top defect: ' + d.list[0].title + ' NG ' + d.list[0].qty + ' ชิ้น (' + trendTxt(d.list[0]) + ')'] : []).concat([ackShort(b.no) || '🙋 ยังไม่มีคนรับเรื่อง']), note: [sinceTxt(ls), ls.note].filter(Boolean).join(' · ') });
+    });
+    if (al.length > 8) st[st.length - 1].note += ' · ยังมีอีก ' + (al.length - 8) + ' ไลน์ที่เตือน';
+    if (bosses.length) st.push({ t: '👾 Top defect 7 วันล่าสุด', line: bosses[0].no, li: bosses.map(function (b) { return b.no + ' · ' + b.g.title + ' · NG ' + b.g.qty + ' ชิ้น · ' + trendTxt(b.g); }) });
+    st.push({ t: '📋 งานทีมเลยกำหนด ' + late.length + ' รายการ', zone: 'office', li: late.length ? late.slice(0, 7).map(function (t) { return t.owner + ' · ' + (t.issue.length > 60 ? t.issue.slice(0, 59) + '…' : t.issue) + ' · เลย ' + dayGap(t.due) + ' วัน'; }) : [(taskCache._total || 0) ? '✅ ไม่มีงานเลยกำหนด' : 'ยังไม่มีข้อมูลงานในเครื่องนี้'], note: late.length > 7 ? 'อีก ' + (late.length - 7) + ' รายการ ดูในหน้า Tracker' : '' });
+    st.push({ t: '🗓️ ประชุมวันนี้', zone: 'meeting', li: mt.length ? mt.slice(0, 7).map(function (m) { return m.time + ' · ' + m.title + ' · ' + shortLoc(m.roomRaw, 24); }) : ['ไม่มีประชุมในตาราง'], note: mt.length > 7 ? 'อีก ' + (mt.length - 7) + ' รายการ' : '' });
+    play = { type: 'asakai', list: st, i: 0, cam: camMode }; goSlide();
+  }
+  function goSlide() {
+    var s = play.list[play.i], b = s.line && bayOf(s.line);
+    if (b) lookAt3D(b.cx, b.cz, 17); else { if (guide) guide.follow = false; focusZone3D(s.zone); }
+  }
+  function stepPlay(d) {
+    if (!play || play.type === 'replay') return;
+    var i = play.i + d; if (i < 0) return;
+    if (i >= play.list.length) { endPlay(); return; }
+    play.i = i; if (play.type === 'gemba') goLine(play.list[i]); else goSlide(); renderPlay();
+  }
+
+  function startReplay() {
+    var s = icRaw(), set = {}, td = todayYmd(), rows = [];
+    LINES.forEach(function (b) {
+      var L = icLine(s, b.no), days = L && s.days && s.days[L.id]; if (!days) return; rows.push({ b: b, L: L, days: days });
+      Object.keys(days).forEach(function (d) { if (/^\d{4}-\d\d-\d\d$/.test(d) && d <= td && days[d] && days[d].oee != null && days[d].oee !== '') set[d] = 1; });
+    });
+    var dates = Object.keys(set).sort().slice(-60);
+    if (!dates.length) { showZoneBanner('⚪ ยังไม่มีข้อมูล %OEE ให้ย้อนดู'); return; }
+    play = { type: 'replay', dates: dates, rows: rows, i: dates.length - 1, timer: 0 }; focusZone3D('gemba'); setReplay(dates.length - 1); computeBosses();
+  }
+  function setReplay(i) {
+    var d = play.dates[i], map = {}, up = 0, low = []; play.i = i;
+    LINES.forEach(function (b) { map[b.no] = { level: 'none', reasons: [], redN: 0, ic: null, fresh: false, note: 'ไม่มีข้อมูล %OEE วันที่ ' + d }; });
+    play.rows.forEach(function (r) {
+      var v = r.days[d]; if (!v || v.oee == null || v.oee === '') return;
+      var o = Number(v.oee), t = r.L.tOee != null && r.L.tOee !== '' ? Number(r.L.tOee) : null, bad = t != null && o < t, out = Number(v.out) || 0, ng = v.ng != null && v.ng !== '' && out > 0 ? Number((Number(v.ng) / out * 100).toFixed(2)) : null;
+      map[r.b.no] = { level: bad ? 'amber' : 'green', reasons: bad ? ['📉 %OEE ' + o + '% ต่ำกว่าเป้า ' + t + '%'] : [], redN: 0, ic: { line: r.L, latest: { date: d, oee: o, pctNg: ng }, recent: [], openIssues: [], totalIssues: 0 }, fresh: true, note: 'กำลังย้อนดูวันที่ ' + d, oee: o };
+      if (bad) low.push({ no: r.b.no, o: o, t: t }); else up++;
+    });
+    low.sort(function (a, b) { return (a.o - a.t) - (b.o - b.t); });
+    replay = { date: d, map: map, up: up, low: low }; repaintLines(); if (selectedLineNo) renderInspector();
+  }
+  function repaintLines() { lineMeshes.forEach(function (lm) { refreshMachineMiniScreen(lm); }); lastProxKey = ''; }
+  function toggleRun() {
+    if (play.timer) { clearInterval(play.timer); play.timer = 0; renderPlay(); return; }
+    if (play.i >= play.dates.length - 1) setReplay(0);
+    play.timer = setInterval(function () {
+      if (!play || play.type !== 'replay') return;
+      if (play.i >= play.dates.length - 1) { clearInterval(play.timer); play.timer = 0; } else setReplay(play.i + 1);
+      renderPlay();
+    }, 1000); renderPlay();
+  }
+
+  function renderPlay() {
+    var box = q('#viewVOffice .vo-play'); if (!box) return;
+    if (!play) { if (playH) { playH = ''; box.innerHTML = ''; } box.classList.remove('show'); return; }
+    var p = play, btn = function (k, t, c, dis) { return '<button type="button" class="' + (c || '') + '" data-vo-pl="' + k + '"' + (dis ? ' disabled' : '') + '>' + t + '</button>'; }, h, last;
+    var hd = function (t) { return '<div class="vo-plhd"><h4>' + t + '</h4><button type="button" class="vo-x" data-vo-pl="end" aria-label="จบ" title="จบ (Esc)">✕</button></div>'; };
+    if (p.type === 'replay') {
+      if (!q('[data-vo-rp]', box)) { box.innerHTML = hd('⏪ ย้อนดู %OEE') + '<p class="vo-plday"></p><div class="vo-plbody"></div><input type="range" data-vo-rp min="0" max="' + (p.dates.length - 1) + '" aria-label="เลือกวันที่"><div class="vo-plbtn">' + btn('prev', '◀ ก่อนหน้า') + btn('run', '▶ เล่น', 'pri') + btn('next', 'ถัดไป ▶') + '</div>'; }
+      var r = replay, inp = q('[data-vo-rp]', box); if (+inp.value !== p.i) inp.value = p.i; inp.setAttribute('aria-valuetext', thDay(r.date, true));
+      q('.vo-plday', box).textContent = thDay(r.date, true) + ' · วันที่ ' + (p.i + 1) + '/' + p.dates.length;
+      q('.vo-plbody', box).innerHTML = '<p>🟢 ถึงเป้า ' + r.up + ' · 🟠 ต่ำกว่าเป้า ' + r.low.length + ' · ⚪ ไม่มีข้อมูล ' + (LINES.length - r.up - r.low.length) + '</p>' + (r.low.length ? '<ul>' + r.low.slice(0, 3).map(function (x) { return '<li>' + esc(x.no) + ' %OEE ' + x.o + '% (เป้า ' + x.t + '%)</li>'; }).join('') + '</ul>' : '');
+      q('[data-vo-pl="run"]', box).textContent = p.timer ? '⏸ หยุด' : '▶ เล่น'; q('[data-vo-pl="prev"]', box).disabled = p.i === 0; q('[data-vo-pl="next"]', box).disabled = p.i === p.dates.length - 1;
+      playH = 'replay'; box.classList.add('show', 'big'); return;
+    }
+    last = p.i === p.list.length - 1;
+    if (p.type === 'gemba') {
+      var no = p.list[p.i], n = Object.keys(p.seen).length;
+      h = hd('🏭 Gemba Walk') + '<p class="vo-plday">' + LV[liveStatus(no).level].ico + ' ' + esc(no) + (p.seen[no] ? ' ✅' : '') + '</p><p>จุดที่ ' + (p.i + 1) + '/' + p.list.length + ' · ดูแล้ว ' + n + ' ไลน์</p><div class="vo-plbar"><i style="width:' + Math.round(n / p.list.length * 100) + '%"></i></div>';
+    } else {
+      var s = p.list[p.i];
+      h = hd(esc(s.t)) + '<div class="vo-plbody"><ul>' + s.li.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' + (s.note ? '<p>' + esc(s.note) + '</p>' : '') + '</div><p class="vo-plpg">☀️ Asakai · เรื่องที่ ' + (p.i + 1) + '/' + p.list.length + '</p>';
+    }
+    h += '<div class="vo-plbtn">' + btn('prev', '◀ ก่อนหน้า', '', p.i === 0) + btn('next', last ? (p.type === 'gemba' ? '🏁 จบ + สรุป' : '🏁 จบ') : 'ถัดไป ▶', 'pri') + '</div>';
+    if (h !== playH) {
+      var f = D.activeElement && box.contains(D.activeElement) ? D.activeElement.getAttribute('data-vo-pl') : ''; playH = h; box.innerHTML = h;
+      if (f) { var fb = q('[data-vo-pl="' + f + '"]:not(:disabled)', box) || q('[data-vo-pl="next"]', box); if (fb) fb.focus(); }
+    }
+    box.classList.add('show'); box.classList.toggle('big', p.type === 'asakai');
+  }
+  function onPlayBtn(k) {
+    if (!play) return;
+    if (k === 'end') { endPlay(); return; }
+    if (play.type !== 'replay') { stepPlay(k === 'next' ? 1 : -1); return; }
+    if (k === 'run') { toggleRun(); return; }
+    var i = play.i + (k === 'next' ? 1 : -1); if (i >= 0 && i < play.dates.length) setReplay(i); renderPlay();
+  }
+  function refreshWork() { computeBosses(); renderMissions(); renderPlay(); renderBrief(); }
+
+  /* ---------- v279: team routine (read only) ----------
+     Brief of the day: meetings, work due today and lines nobody took, on one screen. Opens by itself once a day.
+     Team book: closed problems by defect with the way they were fixed, from Initial control and Tracker. No names are ranked. */
+  var openAt = 0, openMs = 0, briefH = '', briefGo = {}, bookQ = '', bookC = null, bookCAt = 0, BRIEF_N = 5;
+  function modalOpen() { return !!q('#viewVOffice .vo-modal.open'); }
+
+  function briefData() {
+    var me = meA(), td = todayYmd(), now = nowMin(), open = taskCache._allOpen || [];
+    var own = function (r) { return !!me && me.tasks.items.indexOf(r) >= 0; }, n01 = function (x) { return x ? 1 : 0; };
+    var mt = (mtgData.allToday || []).map(function (m) { return { m: m, me: !!me && m.attendees.indexOf(me.nick) >= 0, past: m.e >= 0 && now > m.e }; })
+      .sort(function (a, b) { return n01(a.past) - n01(b.past) || a.m.s - b.m.s; });
+    var due = open.filter(function (r) { return r.due === td; }).map(function (r) { return { r: r, me: own(r) }; }).sort(function (a, b) { return n01(b.me) - n01(a.me); });
+    var late = open.filter(function (r) { return r.late; });
+    return { mt: mt, due: due, late: late.length, lateMe: late.filter(own).length, ln: alertLines().filter(function (b) { return !ackOf(b.no); }), has: (taskCache._total || 0) > 0 };
+  }
+  function briefHtml(d) {
+    var go = {};
+    var row = function (k, ico, t, sub, act, cls) {
+      var h = '<b>' + ico + '</b><span><strong>' + esc(t) + '</strong><small>' + esc(sub) + '</small></span>';
+      if (!act) return '<li class="' + (cls || '') + '"><div>' + h + '</div></li>';
+      go[k] = act; return '<li class="' + (cls || '') + '"><button type="button" data-vo-bf="' + k + '">' + h + '<i aria-hidden="true">›</i></button></li>';
+    };
+    var sec = function (t, n, rows, none, more, foot) {
+      return '<section><h5>' + t + ' <em' + (n ? '' : ' class="z"') + '>' + n + '</em></h5>' + (rows.length ? '<ul>' + rows.slice(0, BRIEF_N).join('') + '</ul>' : '<p class="vo-mut">' + none + '</p>') +
+        (rows.length > BRIEF_N ? '<p class="vo-mut">' + more + ' ' + (rows.length - BRIEF_N) + ' รายการ</p>' : '') + (foot || '') + '</section>';
+    };
+    var mt = d.mt.map(function (x, i) {
+      var m = x.m, rm = m.roomId && ROOMS.filter(function (r) { return r.id === m.roomId; })[0], ln = m.lineNo && bayOf(m.lineNo);
+      return row('m' + i, x.past ? '✅' : m.isNow ? '🟣' : '🗓️', m.time + ' · ' + m.title, (x.past ? 'จบแล้ว · ' : m.isNow ? 'กำลังประชุม · ' : '') + shortLoc(m.roomRaw, 26) + (x.me ? ' · คุณเข้า' : ''), x.past ? null : rm ? { room: rm } : ln ? { line: ln.no } : null, x.past ? 'past' : '');
+    });
+    var du = d.due.map(function (x, i) { return row('t' + i, x.me ? '🟠' : '📋', x.r.issue, x.r.owner + (x.me ? ' · งานของคุณ' : ''), x.me ? { work: 1 } : null); });
+    var ln = d.ln.map(function (b, i) { var st = liveStatus(b.no), g = st.since ? dayGap(st.since) : 0; return row('l' + i, LV[st.level].ico, b.no + ' · ' + (b.name || 'ABS Line'), (g > 0 ? 'ค้างมา ' + g + ' วัน · ' : '') + st.reasons[0].replace(/^[^\s]+\s/, ''), { line: b.no }); });
+    briefGo = go;
+    return '<div class="vo-bf">' +
+      sec('🗓️ ประชุมวันนี้', d.mt.length, mt, 'ไม่มีประชุมในตาราง', 'ยังมีอีก') +
+      sec('📋 งานครบกำหนดวันนี้', d.due.length, du, d.has ? '✅ ไม่มีงานครบกำหนดวันนี้' : 'ยังไม่มีข้อมูลงานในเครื่องนี้', 'ยังมีอีก', d.late ? '<p class="vo-bf-late">🔴 เลยกำหนดแล้ว ' + d.late + ' รายการ' + (d.lateMe ? ' · ของคุณ ' + d.lateMe : '') + '</p>' : '') +
+      sec('🙋 ไลน์ที่ยังไม่มีคนรับ', d.ln.length, ln, '✅ ไม่มีไลน์ที่รอคนรับ', 'ยังมีอีก') + '</div>';
+  }
+  function openBrief() {
+    if (play) endPlay(true); toggleSide(false); setPop('');
+    openScreenModal('🌅 สรุปวันนี้ · ' + esc(thDay(todayYmd(), true)), '<div class="vo-bf-wrap"></div><div class="vo-macts"><span class="vo-bf-tip">เปิดดูอีกครั้งที่ 🎯 ภารกิจ</span><button type="button" class="btn-g" data-vo-play="asakai">☀️ Asakai</button><button type="button" class="btn-p vo-bf-ok" data-vo="close-modal">เริ่มงาน</button></div>', 'brief');
+    briefH = ''; renderBrief();
+    if (myPref.brief !== todayYmd()) { myPref.brief = todayYmd(); savePref(); }
+    var b = q('#viewVOffice .vo-bf-ok'); if (b) setTimeout(function () { b.focus({ preventScroll: true }); }, 30);
+  }
+  function renderBrief() { /* stays up to date while it is open */
+    if (modalKind !== 'brief' || !modalOpen()) return;
+    var el = q('#viewVOffice .vo-bf-wrap'), h = briefHtml(briefData()); if (!el || h === briefH) return; briefH = h;
+    var f = D.activeElement && el.contains(D.activeElement) ? D.activeElement.getAttribute('data-vo-bf') : ''; el.innerHTML = h;
+    if (f) { var b = q('[data-vo-bf="' + f + '"]', el) || q('#viewVOffice .vo-bf-ok'); if (b) b.focus(); }
+  }
+  function onBrief(k) {
+    var a = briefGo[k]; if (!a) return; closeScreenModal();
+    if (a.work) { openWork(); return; }
+    if (a.line) { goLine(a.line); return; }
+    walkMeTo(a.room.cx, a.room.cz + 1.4, { status: 'meeting', roomId: a.room.id, lineNo: '' }); toggleSide(false); if (camMode === 'orbit') camRig.tdist = 24;
+  }
+  /* Once a day, only just after opening the page and only when nothing else is going on */
+  function autoBrief(me) {
+    if (!openAt) return; var n = performance.now(); if (openAt < 0) { openMs = 0; openAt = n; }
+    var t = openMs += Math.min(500, n - openAt); openAt = n; if (t < 1500) return; /* time with a moving picture: the very first pictures can take many seconds on a slow computer */
+    if (myPref.brief === todayYmd() || t > 12000 || !myPref.tour || tour || play || guide || openPopId || showSide || showCustom || chatOpen || modalOpen()) { openAt = 0; return; }
+    if (me && me._moving) return;
+    var d = briefData(); if (!(d.mt.length + d.due.length + d.late + d.ln.length)) return; /* data may still be on its way */
+    openAt = 0; openBrief();
+  }
+
+  function cleanTxt(s) { return String(s == null ? '' : s).replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim(); }
+  function hasTxt(s) { return /[A-Za-z0-9ก-๙]/.test(s); } /* "-" is not a fix */
+  function bookData() {
+    if (bookC && performance.now() - bookCAt < 8000) return bookC;
+    var s = icRaw(), by = {}, td = todayYmd();
+    var grp = function (t) { var k = t.toLowerCase(); return by[k] || (by[k] = { k: k, t: t, items: [], open: 0, last: '' }); };
+    var put = function (g, x) { x.hay = [g.other ? '' : g.t, x.t, x.line, x.line.replace(/-/g, ''), x.fix.map(function (f) { return f.t + ' ' + f.by; }).join(' ')].join(' ').toLowerCase(); g.items.push(x); if (x.date > g.last) g.last = x.date; };
+    if (s) s.lines.forEach(function (l) {
+      if (!l) return; var c = normLineCode(l.name || l.id), bay = LINES.filter(function (b) { return normLineCode(b.no) === c; })[0], no = bay ? bay.no : String(l.name || l.id || '');
+      ((s.issues && s.issues[l.id]) || []).forEach(function (x) {
+        var t = x && String(x.title || '').replace(/\s+/g, ' ').trim(); if (!t) return;
+        var g = grp(t), ac = Array.isArray(x.actions) ? x.actions.filter(Boolean) : [];
+        if (!(ac.length ? ac.every(function (a) { return a.done; }) : x.done)) { g.open++; return; }
+        if (!ac.length && x.action) ac = [{ text: x.action, owner: x.owner }];
+        put(g, { ic: 1, t: t, line: no, bay: !!bay, date: String(x.date || ''), qty: Number(x.qty) || 0, fix: ac.map(function (a) { return { t: cleanTxt(a.text), by: String(a.owner || '') }; }).filter(function (f) { return hasTxt(f.t); }) });
+      });
+    });
+    var names = Object.keys(by).filter(function (k) { return k.length >= 4; }).sort(function (a, b) { return b.length - a.length; }), rest = { k: '~', t: 'งาน Tracker อื่นๆ', items: [], open: 0, last: '', other: true };
+    var tr = []; try { tr = typeof data !== 'undefined' && Array.isArray(data) ? data : (Array.isArray(W.data) ? W.data : []); } catch (e) {}
+    tr.forEach(function (it) {
+      if (!it || it.qpk || !(W.QEData && W.QEData.isDone ? W.QEData.isDone(it) : it.status === 'Done')) return;
+      var t = cleanTxt(it.issue); if (!t) return;
+      var low = t.toLowerCase(), k = names.filter(function (n) { return low.indexOf(n) >= 0; })[0], codes = lineCodesIn([it.issue, it.cm, it.model, it.line].join(' ')), bay = LINES.filter(function (b) { return codes[normLineCode(b.no)]; })[0], cm = cleanTxt(it.cm);
+      put(k ? by[k] : rest, { t: t, line: bay ? bay.no : '', bay: !!bay, date: /^\d{4}-\d\d-\d\d/.test(it.doneDate || '') && it.doneDate.slice(0, 10) <= td ? it.doneDate.slice(0, 10) : '', qty: 0, fix: hasTxt(cm) ? [{ t: cm, by: String(it.owner || '') }] : [] });
+    });
+    var list = Object.keys(by).map(function (k) { return by[k]; }).filter(function (g) { return g.items.length; }).sort(function (a, b) { return b.items.length - a.items.length || String(b.last).localeCompare(a.last); });
+    if (rest.items.length) list.push(rest);
+    var n = 0, fx = 0; list.forEach(function (g) { g.items.sort(function (a, b) { return String(b.date).localeCompare(a.date); }); g.items.forEach(function (x) { n++; if (x.fix.length) fx++; }); });
+    bookC = { list: list, n: n, fix: fx, kinds: list.filter(function (g) { return !g.other; }).length }; bookCAt = performance.now(); return bookC;
+  }
+  function bookListHtml() {
+    var d = bookData(), w = bookQ.toLowerCase().split(/\s+/).filter(Boolean), hit = 0, MAX = 60;
+    if (!d.n) return '<p class="vo-mut">ยังไม่มีปัญหาที่ปิดแล้วในเครื่องนี้ · เมื่อปิดปัญหาใน Initial control หรือ Tracker จะขึ้นที่นี่เอง</p>';
+    var h = d.list.map(function (g) {
+      var it = g.items.filter(function (x) { return w.every(function (t) { return x.hay.indexOf(t) >= 0; }); }); if (!it.length) return ''; hit += it.length;
+      var ng = it.reduce(function (a, x) { return a + x.qty; }, 0), ls = {}; it.forEach(function (x) { if (x.line) ls[x.line] = 1; }); ls = Object.keys(ls);
+      return '<details' + (w.length ? ' open' : '') + '><summary><b>' + (g.other ? '📋 ' : '👾 ') + esc(g.t) + '</b><em>' + it.length + ' เรื่อง</em>' + (g.open ? '<em class="op">ยังค้าง ' + g.open + '</em>' : '') +
+        '<small>' + [ls.length ? ls.slice(0, 4).join(', ') + (ls.length > 4 ? ' +' + (ls.length - 4) : '') : '', ng ? 'NG รวม ' + ng + ' ชิ้น' : ''].filter(Boolean).map(esc).join(' · ') + '</small></summary><ul>' +
+        it.slice(0, MAX).map(function (x) {
+          return '<li><p class="hd">' + (x.bay ? '<button type="button" data-vo-bkln="' + esc(x.line) + '" title="เดินไปที่ไลน์นี้">🏭 ' + esc(x.line) + '</button>' : x.line ? '<b>' + esc(x.line) + '</b>' : '') + '<span>' + [x.date ? (x.ic ? 'พบ ' : 'ปิด ') + thDay(x.date) + ' ' + (+x.date.slice(0, 4) + 543) : '', x.qty ? 'NG ' + x.qty + ' ชิ้น' : '', x.ic ? 'Initial control' : 'Tracker'].filter(Boolean).map(esc).join(' · ') + '</span></p>' +
+            (x.ic ? '' : '<p class="is">' + esc(x.t) + '</p>') + (x.fix.length ? x.fix.map(function (f) { return '<p class="fx">🔧 ' + esc(f.t) + (f.by ? ' <small>— ' + esc(f.by) + '</small>' : '') + '</p>'; }).join('') : '<p class="fx no">ยังไม่ได้บันทึกวิธีแก้</p>') + '</li>';
+        }).join('') + '</ul>' + (it.length > MAX ? '<p class="vo-mut">ยังมีอีก ' + (it.length - MAX) + ' เรื่อง พิมพ์ค้นหาเพื่อดู</p>' : '') + '</details>';
+    }).join('');
+    return hit ? (w.length ? '<p class="vo-mut" role="status">พบ ' + hit + ' เรื่อง</p>' : '') + h : '<p class="vo-mut" role="status">ไม่พบเรื่องที่ตรงกับ "' + esc(bookQ) + '" · ลองพิมพ์เลขไลน์ ชื่อ Defect หรือคำในวิธีแก้</p>';
+  }
+  function openBook(find) {
+    bookC = null; bookQ = find || ''; var d = bookData(), pc = d.n ? Math.round(d.fix / d.n * 100) : 0;
+    if (play) endPlay(true); toggleSide(false);
+    openScreenModal('📚 สมุดทีม · ปัญหาที่ปิดแล้ว', (d.n ? '<p class="vo-bk-sum">ปิดแล้ว <b>' + d.n + '</b> เรื่อง · Defect <b>' + d.kinds + '</b> ชนิด · มีวิธีแก้บันทึกไว้ <b>' + d.fix + '/' + d.n + '</b></p><div class="vo-plbar" role="img" aria-label="มีวิธีแก้ ' + pc + '%"><i style="width:' + pc + '%"></i></div>' +
+      '<input type="search" class="vo-bk-q" maxlength="60" placeholder="🔍 ค้นหา เลขไลน์ ชื่อ Defect หรือวิธีแก้" aria-label="ค้นหาในสมุดทีม">' : '') + '<div class="vo-bk-list"></div>', 'book');
+    var inp = q('#viewVOffice .vo-bk-q'), el = q('#viewVOffice .vo-bk-list'); el.innerHTML = bookListHtml();
+    if (!inp) return; inp.value = bookQ;
+    inp.addEventListener('input', function () { bookQ = inp.value.trim(); el.innerHTML = bookListHtml(); });
+    if (!isTouch()) setTimeout(function () { inp.focus({ preventScroll: true }); }, 30);
+  }
+  /* On the line card: this defect was closed before, here is how */
+  function fixedBefore(title) {
+    var k = String(title || '').toLowerCase(), g = bookData().list.filter(function (x) { return x.k === k; })[0], n = g ? g.items.filter(function (x) { return x.fix.length; }).length : 0;
+    return n ? '<button type="button" class="vo-bk-btn" data-vo-book="' + esc(title) + '">📚 เคยแก้แล้ว ' + n + ' ครั้ง ดูวิธี</button>' : '';
+  }
+
+  /* Real gestures together with the floating emoji: wave, clap, fist up, sip, talk. Nothing moves when motion is off */
+  var GEST = { '👋': 'wave', '👏': 'clap', '🔥': 'fist', '☕': 'sip', '💬': 'talk' }, GEST_MS = 2600;
+  function stepGesture(e, a, now, anim, sitting) {
+    var R = e.armR, L = e.armL, g = a.gest, t = g ? (now - g.t) / GEST_MS : 1;
+    R.scale.y = L.scale.y = 1;
+    if (a.hand) { R.rotation.x = -0.2; R.rotation.z = 2.75 + (anim ? Math.sin(now / 480) * 0.1 : 0); R.scale.y = 1.55; } /* a raised hand you can see above the head */
+    if (!g || t >= 1 || t < 0 || !anim) { if (g && t >= 1) a.gest = null; return; }
+    var k = Math.min(1, t * 9, (1 - t) * 7), s = (now - g.t) / 1000, A = a.hand ? L : R, d = a.hand ? -1 : 1; k = k * k * (3 - 2 * k);
+    var pose = function (m, x, z, len) { m.rotation.x += (x - m.rotation.x) * k; m.rotation.z += (z - m.rotation.z) * k; m.scale.y += (len - m.scale.y) * k; };
+    if (g.k === 'wave') pose(A, -0.15, d * (2.45 + Math.sin(s * 11) * 0.38), 1.5);
+    else if (g.k === 'clap') { var c = 0.62 + Math.abs(Math.sin(s * 9)) * 0.42; pose(R, -1.5, -c + 0.35, 1.15); pose(L, -1.5, c - 0.35, 1.15); }
+    else if (g.k === 'fist') { var p = Math.abs(Math.sin(s * 5)); pose(A, -2.5 - p * 0.45, d * 0.12, 1.2 + p * 0.35); if (!sitting && !a._moving) e.body.position.y += p * 0.14 * k; }
+    else if (g.k === 'sip') { pose(A, -1.95 + Math.sin(s * 3) * 0.08, d * -0.5, 1.1); e.head.rotation.x -= 0.12 * k; }
+    else if (g.k === 'talk') { pose(R, -1.15 + Math.sin(s * 5) * 0.22, 0.25, 1); pose(L, -1.05 - Math.sin(s * 5) * 0.22, -0.25, 1); }
+  }
+
+  /* ---------- v280: contact people outside the office. Everything only OPENS a draft in Teams / LINE; the user presses send there ---------- */
+  var TEAMS = 'https://teams.microsoft.com/l/', SITE = 'https://benzbulakorn-aisin.github.io/qe-tracker/';
+  function enc(s) { return encodeURIComponent(Array.from(String(s == null ? '' : s)).filter(function (c) { return !/^[\uD800-\uDFFF]$/.test(c); }).join('')); } /* half an emoji would throw */
+  function mkUrl(base, o) { return base + '?' + Object.keys(o).filter(function (k) { return o[k]; }).map(function (k) { return k + '=' + (Array.isArray(o[k]) ? o[k].map(enc).join(',') : enc(o[k])); }).join('&'); }
+  function isMail(s) { return /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(s); }
+  function mailOf(a) {
+    if (!a) return ''; var m = String(a.mail || '').trim(), k = norm(a.nick);
+    var p = (W.QE_PEOPLE || []).filter(function (x) { return norm(x.nickname) === k || (m && [x.email].concat(x.altEmails || []).some(function (e) { return norm(e) === norm(m); })); })[0];
+    return p && isMail(p.email || '') ? p.email : isMail(m) ? m : '';
+  }
+  /* The team that works on problems: admin and editors; the person who presses is always part of the chat */
+  function teamMails() {
+    var me = meA(), mine = norm(me ? mailOf(me) : '');
+    return (W.QE_PEOPLE || []).filter(function (p) { return /^(admin|editor)$/.test(p.role || '') && isMail(p.email || '') && norm(p.email) !== mine; }).map(function (p) { return p.email; });
+  }
+  function openOut(url) { W.open(url, '_blank', 'noopener'); }
+  function openTeamsChat(actor, how) {
+    if (!actor) return; var mail = mailOf(actor);
+    if (!mail) { openOut('https://teams.microsoft.com/'); say('เปิด MS Teams แล้ว (ยังไม่มีอีเมลของ ' + actor.nick + ' ในผังองค์กร)'); return; }
+    openOut(how === 'call' ? mkUrl(TEAMS + 'call/0/0', { users: [mail] }) : how === 'video' ? mkUrl(TEAMS + 'call/0/0', { users: [mail], withVideo: 'true' }) : mkUrl(TEAMS + 'chat/0/0', { users: [mail] }));
+  }
+  function teamsRow(a) {
+    if (a.isMe) return ''; var has = !!mailOf(a), b = function (how, t, lbl) { return '<button type="button" class="btn-g" data-vo-teams="' + esc(a.id) + '" data-how="' + how + '" aria-label="' + lbl + ' Teams กับ ' + esc(a.nick) + '">' + t + '</button>'; };
+    return '<div class="vo-psec vo-tm"><h5>MS Teams</h5><div class="vo-escb">' + b('chat', '💬 แชต', 'แชต') + (has ? b('call', '📞 โทร', 'โทร') + b('video', '📹 วิดีโอ', 'วิดีโอคอล') : '') + '</div>' + (has ? '' : '<p class="vo-mut">ยังไม่มีอีเมลในผังองค์กร จึงโทรจากที่นี่ไม่ได้</p>') + '</div>';
+  }
+  /* A link that opens this line in the office (voffice-loader reads it). Test pages on this computer give the real address. */
+  function lineLink(no) { return (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? SITE : location.origin + location.pathname) + '#vo=' + encodeURIComponent(no); }
+  function andonTxt(no, max) {
+    var b = bayOf(no), st = liveStatus(no), a = ackOf(no), d = lineDefects(icRaw(), no), g = d && d.list[0], r = st.reasons.slice(0, max), s = sinceTxt(st);
+    return ['🚨 [ANDON] ' + no + (b && b.name ? ' · ' + b.name : ''), LV[st.level].ico + ' ' + LV[st.level].txt].concat(r.map(function (x) { return '• ' + x; }),
+      st.reasons.length > r.length ? ['• และอีก ' + (st.reasons.length - r.length) + ' เรื่อง'] : [], g ? ['👾 Top defect: ' + g.title + ' NG ' + g.qty + ' ชิ้น'] : [],
+      ['🙋 ' + (a ? a.by + ' รับเรื่องแล้ว' : 'ยังไม่มีคนรับเรื่อง')], s ? ['⏱️ ' + s] : [], ['🔗 ' + lineLink(no)]).join('\n');
+  }
+  /* LINE is outside the company: line number, level, who takes it and a link that needs a login. No defect names, no numbers. */
+  function lineTxt(no) {
+    var st = liveStatus(no), a = ackOf(no);
+    return '🚨 [ANDON] ไลน์ ' + no + '\n' + LV[st.level].ico + ' ' + LV[st.level].txt + '\n🙋 ผู้รับเรื่อง: ' + (a ? a.by : 'ยังไม่มี') + '\n🔗 ' + lineLink(no);
+  }
+  function lineTxtShort(no) { var a = ackOf(no); return '🚨 ' + no + ' ' + LV[liveStatus(no).level].ico + ' ' + (a ? a.by + ' รับแล้ว' : 'ยังไม่มีคนรับ') + '\n' + lineLink(no); } /* every Thai letter costs 9 characters in the QR */
+  function shareUrl(t) { return 'https://line.me/R/share?text=' + enc(t); }
+  /* Some programs cut links near 2,000 characters: leave out the last reasons first */
+  function fitUrl(make, no) { var n = liveStatus(no).reasons.length, u = make(andonTxt(no, n)); while (u.length > 1900 && n > 0) { n--; u = make(andonTxt(no, n)); } return u; }
+  function isoLocal(t) { var p = function (n) { return ('0' + n).slice(-2); }, z = -t.getTimezoneOffset(), y = Math.abs(z); return t.getFullYear() + '-' + p(t.getMonth() + 1) + '-' + p(t.getDate()) + 'T' + p(t.getHours()) + ':' + p(t.getMinutes()) + ':00' + (z < 0 ? '-' : '+') + p(Math.floor(y / 60)) + ':' + p(y % 60); }
+  function escUrl(k, no) {
+    if (k === 'team') return fitUrl(function (t) { return mkUrl(TEAMS + 'chat/0/0', { users: teamMails(), topicName: 'Andon ' + no, message: t }); }, no);
+    var t0 = Math.ceil((Date.now() + 3 * 6e4) / 3e5) * 3e5; /* next 5-minute mark, at least 3 minutes away */
+    return fitUrl(function (t) { return mkUrl(TEAMS + 'meeting/new', { subject: '[Andon] ' + no + ' ประชุมด่วน', startTime: isoLocal(new Date(t0)), endTime: isoLocal(new Date(t0 + 18e5)), attendees: teamMails(), content: t }); }, no);
+  }
+  function escHtml(no) {
+    var st = liveStatus(no); if (replay || (st.level !== 'red' && st.level !== 'amber')) return '';
+    var b = function (k, t, l) { return '<button type="button" class="btn-g" data-vo-esc="' + k + '" data-no="' + esc(no) + '" title="' + l + '" aria-label="' + l + '">' + t + '</button>'; };
+    return '<div class="vo-psec vo-esc"><h5>📣 แจ้งต่อ</h5><div class="vo-escb">' + (teamMails().length ? b('team', '👥 กลุ่ม Teams', 'แชตกลุ่ม Teams ทีม QE เรื่องไลน์ ' + esc(no)) + b('meet', '📅 ประชุม', 'นัดประชุม Teams ด่วนเรื่องไลน์ ' + esc(no)) : '') + b('line', '🟩 LINE', 'ส่งข้อความสั้นเข้า LINE เรื่องไลน์ ' + esc(no)) + '</div><p class="vo-mut">เปิดข้อความร่างให้ตรวจก่อน คุณเป็นคนกดส่งเอง</p></div>';
+  }
+  function onEscalate(k, no) {
+    if (!bayOf(no)) return;
+    if (k === 'line') { if (isTouch()) openOut(shareUrl(lineTxt(no))); else openLineShare(no); return; }
+    openOut(escUrl(k, no)); say(k === 'team' ? 'เปิดกลุ่ม Teams แล้ว ตรวจข้อความแล้วกดส่งเอง' : 'เปิดหน้านัดประชุม Teams แล้ว ตรวจเวลาแล้วกดส่งเอง');
+  }
+  /* LINE on a computer cannot be opened by a link (only iOS and Android): copy the text, or scan with the phone */
+  function openLineShare(no) {
+    var t = lineTxt(no);
+    openScreenModal('🟩 ส่งเข้า LINE · ' + esc(no), '<div class="vo-ln"><section><h5>LINE บนคอม</h5><pre class="vo-ln-t">' + esc(t) + '</pre><button type="button" class="btn-p" data-vo-copy>📋 คัดลอกข้อความ</button><p class="vo-mut">แล้ววางในกลุ่ม LINE ด้วย Ctrl+V</p></section>' +
+      '<section><h5>LINE บนมือถือ</h5><canvas class="vo-qr" role="img" aria-label="QR สำหรับเปิดหน้าเลือกกลุ่มใน LINE"></canvas><p class="vo-mut">สแกนด้วยกล้องมือถือ แล้วเลือกกลุ่มที่จะส่ง</p></section></div>' +
+      '<p class="vo-mut">ข้อความนี้ไม่มีชื่อ Defect และจำนวน NG เพราะ LINE อยู่นอกระบบบริษัท</p>', 'line');
+    var cb = q('#viewVOffice .vo-ln [data-vo-copy]'); cb._txt = t; drawQr(q('#viewVOffice .vo-qr'), shareUrl(lineTxtShort(no)), 232);
+    setTimeout(function () { cb.focus({ preventScroll: true }); }, 30);
+  }
+
+  /* QR code (ISO 18004): bytes, error correction L, versions 1-20 = up to 858 characters */
+  var QR_EC = [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28], QR_BL = [1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8];
+  function qrMake(text) {
+    var by = Array.from(new TextEncoder().encode(text)), v, raw, dataLen, i, j, k;
+    var rawOf = function (x) { var r = (16 * x + 128) * x + 64; if (x > 1) { var a = Math.floor(x / 7) + 2; r -= (25 * a - 10) * a - 55; if (x > 6) r -= 36; } return r >> 3; };
+    for (v = 1; v <= 20; v++) { raw = rawOf(v); dataLen = raw - QR_EC[v - 1] * QR_BL[v - 1]; if (by.length * 8 + 4 + (v < 10 ? 8 : 16) <= dataLen * 8) break; }
+    if (v > 20) return null;
+    /* data bits, padding */
+    var bits = [], put = function (x, n) { for (var b = n - 1; b >= 0; b--) bits.push((x >> b) & 1); };
+    put(4, 4); put(by.length, v < 10 ? 8 : 16); by.forEach(function (x) { put(x, 8); }); put(0, Math.min(4, dataLen * 8 - bits.length)); while (bits.length % 8) bits.push(0);
+    var cw = []; for (i = 0; i < bits.length; i += 8) cw.push(parseInt(bits.slice(i, i + 8).join(''), 2)); for (i = 0; cw.length < dataLen; i++) cw.push(i % 2 ? 0x11 : 0xEC);
+    /* Reed-Solomon over GF(256), polynomial 0x11D */
+    var ec = QR_EC[v - 1], nb = QR_BL[v - 1], mul = function (x, y) { var z = 0; for (var b = 7; b >= 0; b--) { z = (z << 1) ^ ((z >> 7) * 0x11D); z ^= ((y >> b) & 1) * x; } return z; };
+    var gen = []; for (i = 0; i < ec - 1; i++) gen.push(0); gen.push(1); var root = 1;
+    for (i = 0; i < ec; i++) { for (j = 0; j < ec; j++) { gen[j] = mul(gen[j], root); if (j + 1 < ec) gen[j] ^= gen[j + 1]; } root = mul(root, 2); }
+    var short = Math.floor(raw / nb), nShort = nb - raw % nb, blocks = [], at = 0;
+    for (i = 0; i < nb; i++) {
+      var d = cw.slice(at, at += short - ec + (i < nShort ? 0 : 1)), rem = gen.map(function () { return 0; });
+      d.forEach(function (x) { var f = x ^ rem.shift(); rem.push(0); gen.forEach(function (g, y) { rem[y] ^= mul(g, f); }); }); blocks.push([d, rem]);
+    }
+    var all = []; for (j = 0; j <= short - ec; j++) blocks.forEach(function (b) { if (j < b[0].length) all.push(b[0][j]); }); for (j = 0; j < ec; j++) blocks.forEach(function (b) { all.push(b[1][j]); });
+    /* fixed patterns: m = black or white, fx = not part of the data */
+    var n = 17 + 4 * v, m = [], fx = []; for (i = 0; i < n; i++) { m.push(new Uint8Array(n)); fx.push(new Uint8Array(n)); }
+    var set = function (x, y, b) { m[y][x] = b ? 1 : 0; fx[y][x] = 1; };
+    for (i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [n - 4, 3], [3, n - 4]].forEach(function (c) { for (var y = -4; y <= 4; y++) for (var x = -4; x <= 4; x++) { var r = Math.max(Math.abs(x), Math.abs(y)), X = c[0] + x, Y = c[1] + y; if (X >= 0 && Y >= 0 && X < n && Y < n) set(X, Y, r !== 2 && r !== 4); } });
+    if (v > 1) {
+      var na = Math.floor(v / 7) + 2, st = Math.ceil((v * 4 + 4) / (na * 2 - 2)) * 2, al = [6]; for (k = n - 7; al.length < na; k -= st) al.splice(1, 0, k);
+      al.forEach(function (cx, a) { al.forEach(function (cy, b) { if ((a === 0 && b === 0) || (a === 0 && b === na - 1) || (a === na - 1 && b === 0)) return; for (var y = -2; y <= 2; y++) for (var x = -2; x <= 2; x++) set(cx + x, cy + y, Math.max(Math.abs(x), Math.abs(y)) !== 1); }); });
+    }
+    if (v > 6) { var vr = v; for (i = 0; i < 12; i++) vr = (vr << 1) ^ ((vr >> 11) * 0x1F25); vr |= v << 12; for (i = 0; i < 18; i++) { var vb = (vr >> i) & 1, va = n - 11 + i % 3, vc = Math.floor(i / 3); set(va, vc, vb); set(vc, va, vb); } }
+    var fmt = function (mask) {
+      var f = (1 << 3) | mask, r = f; for (var b = 0; b < 10; b++) r = (r << 1) ^ ((r >> 9) * 0x537); f = ((f << 10) | r) ^ 0x5412; var g = function (b2) { return (f >> b2) & 1; };
+      for (b = 0; b <= 5; b++) set(8, b, g(b)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (b = 9; b < 15; b++) set(14 - b, 8, g(b));
+      for (b = 0; b < 8; b++) set(n - 1 - b, 8, g(b)); for (b = 8; b < 15; b++) set(8, n - 15 + b, g(b)); set(8, n - 8, 1);
+    };
+    fmt(0);
+    /* data in the zigzag */
+    var bi = 0; for (var right = n - 1; right >= 1; right -= 2) { if (right === 6) right = 5; for (var ve = 0; ve < n; ve++) for (j = 0; j < 2; j++) { var x = right - j, y = ((right + 1) & 2) === 0 ? n - 1 - ve : ve; if (!fx[y][x] && bi < all.length * 8) { m[y][x] = (all[bi >> 3] >> (7 - (bi & 7))) & 1; bi++; } } }
+    var MASK = [function (x, y) { return (x + y) % 2; }, function (x, y) { return y % 2; }, function (x) { return x % 3; }, function (x, y) { return (x + y) % 3; }, function (x, y) { return (Math.floor(x / 3) + Math.floor(y / 2)) % 2; }, function (x, y) { return x * y % 2 + x * y % 3; }, function (x, y) { return (x * y % 2 + x * y % 3) % 2; }, function (x, y) { return ((x + y) % 2 + x * y % 3) % 2; }];
+    var apply = function (k2) { for (var y2 = 0; y2 < n; y2++) for (var x2 = 0; x2 < n; x2++) if (!fx[y2][x2] && MASK[k2](x2, y2) === 0) m[y2][x2] ^= 1; };
+    var score = function () {
+      var s = 0, dark = 0, a, b;
+      for (var o = 0; o < 2; o++) for (a = 0; a < n; a++) { var ln = ''; for (b = 0; b < n; b++) ln += o ? m[b][a] : m[a][b]; (ln.match(/0{5,}|1{5,}/g) || []).forEach(function (r2) { s += r2.length - 2; }); for (b = 0; b + 11 <= n; b++) { var w = ln.substr(b, 11); if (w === '10111010000' || w === '00001011101') s += 40; } }
+      for (a = 0; a < n; a++) for (b = 0; b < n; b++) { dark += m[a][b]; if (a && b && m[a][b] === m[a - 1][b] && m[a][b] === m[a][b - 1] && m[a][b] === m[a - 1][b - 1]) s += 3; }
+      return s + Math.floor(Math.abs(dark * 20 - n * n * 10) / (n * n)) * 10;
+    };
+    var best = 0, bs = 1 / 0; for (k = 0; k < 8; k++) { apply(k); fmt(k); var sc = score(); if (sc < bs) { bs = sc; best = k; } apply(k); }
+    apply(best); fmt(best); return m;
+  }
+  function drawQr(cv, text, size) {
+    var m = qrMake(text); if (!cv || !m) { if (cv) cv.hidden = true; return; }
+    var n = m.length + 8, u = Math.max(3, Math.round(size / n)); cv.width = cv.height = n * u; cv.style.width = cv.style.height = n * u + 'px'; /* whole pixels keep the squares sharp */
+    var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, n * u, n * u); g.fillStyle = '#000';
+    m.forEach(function (r, y) { r.forEach(function (b, x) { if (b) g.fillRect((x + 4) * u, (y + 4) * u, u, u); }); });
+  }
+
+  /* ---------- v280: quick find — "/" or 🧭 ไปที่…: a line number, a nickname or a room number, Enter = the camera goes there and the card opens ---------- */
+  var findI = 0, findL = [], TH_KB = {};
+  '1ๅ2/3-4ภ5ถ6ุ7ึ8ค9ต0จqๆwไeำrพtะyัuีiรoนpยaฟsหdกfดgเh้j่kาlสzผxปcแvอbิnืmท'.replace(/(.)(.)/g, function (_, en, th) { TH_KB[th] = en; });
+  function findIn(raw) {
+    var s = raw.toLowerCase(), only = '', m;
+    if ((m = /^(?:ห้อง(?:ประชุม)?|room|meeting)\s*(.*)$/.exec(s))) { only = 'room'; s = m[1]; }
+    else if ((m = /^(?:ไลน์|line|as)[\s-]*(\d.*)$/.exec(s))) { only = 'line'; s = m[1]; }
+    var num = /^\d+$/.test(s), out = [], add = function (p, k, id, ico, t, d, o) { if (p >= 0) out.push({ p: p, i: o || out.length, k: k, id: id, ico: ico, t: t, d: d }); }, has = function (t) { return String(t || '').toLowerCase().indexOf(s) >= 0; };
+    if (!only && !num) actors.forEach(function (a) { var n = norm(a.nick); add(n === s ? 0 : n.indexOf(s) === 0 ? 1 : has(a.nick) || has(a.name) ? 3 : -1, 'who', a.id, '👤', a.nick + (a.isMe ? ' (คุณ)' : ''), currentLocShort(a)); });
+    if (only !== 'room') LINES.forEach(function (b) { var c = b.no.replace(/\D/g, ''), st = lineStatus(b.no); add(s === c ? 0 : num ? (c.indexOf(s) === 0 ? 1 : c.indexOf(s) > 0 ? 3 : -1) : has(b.no) || has(b.name) ? 4 : -1, 'line', b.no, LV[st.level].ico, b.no, b.name || '', 100 + +c); });
+    if (only !== 'line') ROOMS.forEach(function (r) { var c = (/(\d+)$/.exec(r.short) || [])[1] || ''; add(!s ? 2 : s === c ? 0 : num ? (c.indexOf(s) === 0 ? 2 : -1) : has(r.short) || has(r.name) || (r.id !== 'other' && s.length > 3 && r.rx.test(raw)) ? 2 : -1, 'room', r.id, '🗓️', r.short, mtgData.liveRooms[r.id] ? 'กำลังประชุม' : 'ว่าง', 1000 + +c); });
+    return out.sort(function (a, b) { return a.p - b.p || a.i - b.i; });
+  }
+  function findRows(txt) {
+    var raw = String(txt || '').trim(); if (!raw) return [];
+    var r = findIn(raw), en; if (!r.length) { en = raw.replace(/./g, function (c) { return TH_KB[c] || c; }); if (en !== raw) r = findIn(en); } /* typed with the Thai keyboard still on */
+    return r.slice(0, 6);
+  }
+  function renderFind(keep) {
+    var inp = q('#viewVOffice .vo-fd-q'), ul = q('#viewVOffice .vo-fd-l'); if (!inp || !ul) return;
+    if (!keep) { findL = findRows(inp.value); findI = 0; }
+    ul.innerHTML = findL.map(function (r, i) { return '<li role="option" id="voFd' + i + '" data-vo-fd="' + i + '" aria-selected="' + (i === findI) + '"><b>' + r.ico + '</b><span>' + esc(r.t) + '</span><small>' + esc(r.d) + '</small></li>'; }).join('');
+    var none = !findL.length && !!inp.value.trim(), nt = q('#viewVOffice .vo-fd-n'); nt.textContent = none ? 'ไม่พบ "' + inp.value.trim() + '" ลองเลขไลน์ ชื่อเล่น หรือเลขห้อง' : ''; nt.hidden = !none;
+    ul.hidden = !findL.length; inp.setAttribute('aria-expanded', String(!!findL.length)); if (findL.length) inp.setAttribute('aria-activedescendant', 'voFd' + findI); else inp.removeAttribute('aria-activedescendant');
+  }
+  /* Only while the office is on screen; everywhere else "/" still opens the main search, and Ctrl+K does so here too */
+  function onSlash(e) {
+    if (!active || dress || e.ctrlKey || e.altKey || e.metaKey || !((e.code === 'Slash' && !e.shiftKey) || (e.key === '/' && e.code !== 'Digit2'))) return; /* Slash = the same key on the Thai layout */
+    var t = e.target, el = t && t.closest ? t : null; if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+    if ((el && el !== D.body && !el.closest('#viewVOffice,#qe105Sb')) || modalOpen() || D.querySelector('.nv-ov')) return; /* .nv-ov = the main search is open */
+    e.preventDefault(); e.stopPropagation(); if (!e.repeat) setPop('go', true);
+  }
+  function onFindKey(e) {
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (findL.length) { findI = (findI + (e.key === 'ArrowDown' ? 1 : -1) + findL.length) % findL.length; renderFind(true); } }
+    else if (e.key === 'Enter') { e.preventDefault(); pickFind(findI); }
+  }
+  function pickFind(i) { var r = findL[i]; if (!r) return; var inp = q('#viewVOffice .vo-fd-q'); setPop(''); if (inp) inp.blur(); jumpTo(r.k, r.id); }
+  /* The camera goes there, the avatar stays where it is */
+  function jumpTo(k, id) {
+    var b = k === 'line' ? bayOf(id) : null, r = k === 'room' ? ROOMS.filter(function (x) { return x.id === id; })[0] : null, a = k === 'who' ? actors.filter(function (x) { return x.id === id; })[0] : null;
+    if (b) { lookAt3D(b.cx, b.cz, 18); showLineCard(b.no); }
+    else if (r) { lookAt3D(r.cx, r.cz, 22); selectedRoomId = r.id; selectedId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); }
+    else if (a) { lookAt3D(a.x, a.z, 16); selectedId = a.id; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); }
+    return !!(b || r || a);
+  }
+  /* from a link in Teams / LINE: …#vo=AS-219 */
+  function openFromLink(no) { if (!active) return; closeMirror(); closeScreenModal(); var b = LINES.filter(function (x) { return x.no.toUpperCase() === no.toUpperCase(); })[0]; if (!b || !jumpTo('line', b.no)) say('ไม่พบไลน์ ' + no + ' ในแผนผัง'); }
+
+  /* ---------- v271: "I take it" on an Andon line. One row per line (countermeasure-voack:<line>), saved at once, closes no work ----------
+     This prefix is outside the ones the core loads or removes (countermeasure-presence: rows are removed after 3 days). */
+  var ACK_PFX = 'countermeasure-voack:', acks = {}, ackVer = '', ackCycle = 0, ackBusy = '', ackAsk = '';
+  function rKey(k) { return hashStr(k).toString(36); }
+  /* Counts only while at least one of the accepted problems is still open. A low %OEE counts for 7 days. */
+  function ackOf(no) {
+    var a = acks[no], st = liveStatus(no); if (!a || a.off || !a.by || !(st.keys || []).length) return null;
+    var has = {}; (a.keys || []).forEach(function (k) { has[k] = 1; });
+    var old = Date.now() - a.at > 7 * 864e5, oee = rKey('oee');
+    if (!st.keys.some(function (k) { return has[k] && !(old && k === oee); })) return null;
+    return { by: a.by, at: a.at, mine: norm(a.by) === norm(currentUserNick()), news: st.keys.filter(function (k) { return !has[k]; }).length };
+  }
+  function agoTxt(ms) { var m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'เมื่อสักครู่' : m < 60 ? m + ' นาที' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : Math.floor(m / 1440) + ' วัน'; }
+  function ackShort(no) { var a = ackOf(no); return a ? '🙋 ' + a.by + ' รับเรื่องแล้ว' : ''; }
+  function sinceTxt(st) { var g = st.since ? dayGap(st.since) : 0; return g > 0 ? 'เรื่องเก่าสุดค้างมา ' + g + ' วัน (ตั้งแต่ ' + thDay(st.since) + ')' : ''; }
+  function ackHtml(no) {
+    var st = liveStatus(no); if (replay || (st.level !== 'red' && st.level !== 'amber')) return '';
+    var a = ackOf(no), ro = isViewerRole(), dis = ackBusy === no ? ' disabled' : '', b = function (act, t, c) { return ro ? '' : '<button type="button" class="' + c + '" data-vo-ack="' + act + '" data-no="' + esc(no) + '"' + dis + '>' + t + '</button>'; };
+    var h = '<div class="vo-psec vo-ack' + (a ? ' on' : '') + '"><h5>🙋 ผู้รับเรื่อง</h5>';
+    if (!a) h += '<p><b>ยังไม่มีคนรับเรื่อง</b></p>';
+    else h += '<p><b>' + esc(a.by) + (a.mine ? ' (คุณ)' : '') + '</b> รับเรื่อง' + (Date.now() - a.at < 60000 ? '' : 'มาแล้ว ') + agoTxt(a.at) + '<small>' + esc(new Date(a.at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small></p>' + (a.news ? '<p class="vo-acknew">⚠️ มีเรื่องใหม่ ' + a.news + ' เรื่องหลังจากรับ</p>' : '');
+    var s = sinceTxt(st); if (s) h += '<p class="vo-mut">⏱️ ' + esc(s) + '</p>';
+    h += '<div class="vo-ackbt">' + (!a ? b('take', '🙋 รับเรื่อง', 'btn-p') : a.mine ? (a.news ? b('take', '🙋 รับเรื่องใหม่ด้วย', 'btn-p') : '') + b('drop', 'ยกเลิกการรับ', 'btn-g') : b('over', ackAsk === no ? 'กดอีกครั้งเพื่อรับแทน ' + esc(a.by) : 'รับช่วงต่อ', 'btn-g')) + '</div>';
+    return h + '</div>';
+  }
+  function afterAck() { setDuty(); renderAndonStrip(); renderMissions(); renderPlay(); renderBrief(); if (selectedLineNo) renderInspector(); }
+  function say(t) { if (typeof W.toast === 'function') W.toast(t); else showZoneBanner(t); }
+  async function ackGet(query) {
+    var cfg = supaCfg(), tok = await supaToken(); if (!cfg || !tok) return null;
+    try {
+      var r = await fetch(cfg.supabaseUrl + '/rest/v1/' + encodeURIComponent(cfg.tableName) + '?select=record_key,payload,updated_at&' + query, { method: 'GET', mode: 'cors', cache: 'no-store', headers: { 'apikey': cfg.supabaseKey, 'Authorization': 'Bearer ' + tok } });
+      if (!r || !r.ok) return null; var j = await r.json(); return Array.isArray(j) ? j : null;
+    } catch (e) { return null; }
+  }
+  function ackIn(rows) {
+    var ch = false;
+    rows.forEach(function (r) {
+      var no = String((r && r.record_key) || '').slice(ACK_PFX.length), p = r && r.payload; if (!no || !p || p.kind !== 'ack') return;
+      if (String(r.updated_at || '') > ackVer) ackVer = String(r.updated_at);
+      if (JSON.stringify(acks[no]) !== JSON.stringify(p)) { acks[no] = p; ch = true; }
+    });
+    return ch;
+  }
+  /* Only changed rows; everything again every 5 minutes, in case another computer's clock is behind */
+  async function pollAcks() {
+    var full = !ackVer || ackCycle++ % 20 === 0;
+    var rows = await ackGet('record_key=like.' + encodeURIComponent(ACK_PFX + '*') + (full ? '' : '&updated_at=gt.' + encodeURIComponent(ackVer)) + '&limit=60');
+    if (rows && ackIn(rows) && active) afterAck();
+  }
+  async function doAck(act, no) {
+    if (ackBusy) return;
+    if (act === 'over' && ackAsk !== no) { ackAsk = no; renderInspector(); return; }
+    var was = ackOf(no), who = currentUserNick(), st = liveStatus(no); ackAsk = '';
+    if (!who) { say('ต้องล็อกอินก่อนจึงจะรับเรื่องได้'); return; }
+    ackBusy = no; renderInspector();
+    try {
+      var rows = await ackGet('record_key=eq.' + encodeURIComponent(ACK_PFX + no)); /* somebody may have taken it a moment ago */
+      if (!rows) { say('⚠️ เชื่อมต่อ Cloud ไม่ได้ ยังไม่ได้บันทึก ตรวจการล็อกอินหรืออินเทอร์เน็ต'); return; }
+      ackIn(rows); var cur = ackOf(no);
+      if (cur && !cur.mine && (act !== 'over' || !was || norm(was.by) !== norm(cur.by))) { say('🙋 ' + cur.by + ' รับเรื่อง ' + no + ' ไปแล้ว'); return; }
+      if (act === 'drop' && !cur) return;
+      var p = act === 'drop' ? { kind: 'ack', no: no, off: 1, by: who, at: Date.now(), keys: [] } : { kind: 'ack', no: no, by: who, at: cur && cur.mine ? cur.at : Date.now(), keys: (st.keys || []).slice(0, 40) };
+      if (!await upsertPresenceKey(ACK_PFX + no, p)) { say('⚠️ บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง'); return; }
+      acks[no] = p; say(act === 'drop' ? 'ยกเลิกการรับเรื่อง ' + no + ' แล้ว' : '🙋 คุณรับเรื่อง ' + no + ' แล้ว ทีมจะเห็นชื่อคุณ'); if (act !== 'drop') earn('ack', no);
+    } finally { ackBusy = ''; afterAck(); }
+  }
+
+  /* ---------- v283: what the team does together ----------
+     lunch_<desk key>  one row per person, so two votes at the same moment never overwrite each other
+     help_<desk key>   one row per person; ends by itself after 15 minutes
+     kaizen            one row with the points of the whole team. No names, no ranking, never goes down */
+  var LUNCH = [['order', '🍳', 'ตามสั่ง'], ['curry', '🍛', 'ข้าวแกง'], ['noodle', '🍜', 'ก๋วยเตี๋ยว'], ['deli', '🛵', 'เดลิเวอรี'], ['cafe', '☕', 'กาแฟ ของว่าง']];
+  var HELPS = [['look', '👀', 'ช่วยดูงานด้วยกัน'], ['line', '🏭', 'ช่วยที่หน้าไลน์'], ['gauge', '📏', 'ช่วยวัดชิ้นงาน'], ['doc', '📄', 'ช่วยเรื่องเอกสาร']], HELP_MS = 15 * 60000;
+  var KZ = { ack: [3, '🙋', 'รับเรื่องไลน์'], gemba: [5, '🏭', 'จบ Gemba Walk'], note: [1, '📝', 'แปะโน้ตทีม'] };
+  var GIFTS = [['espresso', 40, '☕', 'เครื่องเอสเปรสโซ'], ['arcade', 100, '🕹️', 'ตู้เกมมุมพัก'], ['koi', 180, '🐟', 'บ่อปลาคาร์ป'], ['lights', 280, '✨', 'ไฟประดับสวน']];
+  var CUP_MS = 10 * 60000, BELL_MS = 5 * 60000, COFFEE = { x: 43, z: 10.4 }, BELL_POS = { x: -41.7, z: -32.2 };
+  var lunch = {}, helps = {}, kz = null, teamBusy = '', kzBusy = false, brewAt = 0, lastBell = 0, bellSwing = 0, tm3 = null;
+  function whole(v) { v = Math.floor(+v); return v > 0 && v < 1e7 ? v : 0; }
+  function cleanShop(t) { return String(t || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 28); }
+  function teamIn(n, p) { /* a row that came from the cloud */
+    if (n.indexOf('lunch_') === 0) { takeLunch(n.slice(6), p); showLunch(); }
+    else if (n.indexOf('help_') === 0) { takeHelp(n.slice(5), p); setHelp(); if (modalKind === 'help') redrawModal('help', openHelp); }
+    else if (n === 'kaizen') takeKz(p);
+  }
+  function redrawModal(kind, fn) { /* only when that window is open and nobody is typing in it; the keyboard stays on the same button */
+    var m = q('#viewVOffice .vo-modal'); if (!m || !m.classList.contains('open') || modalKind !== kind) return;
+    var i = q('input', m); if (i && i.value) return;
+    var a = D.activeElement, k = a && m.contains(a) ? a.getAttribute('data-tm') || (a === i ? '#' : '') : ''; fn();
+    if (k) { var b = k === '#' ? q('input', m) : qa('[data-tm]', m).filter(function (x) { return x.getAttribute('data-tm') === k; })[0]; if (b) b.focus(); }
+  }
+  function teamWho(what) { /* who is writing, or '' with a message */
+    var me = meA(), who = currentUserNick();
+    if (isViewerRole()) { say('🔒 บัญชีดูอย่างเดียว' + what + 'ไม่ได้'); return ''; }
+    if (!me || !who) { say('ต้องล็อกอินก่อน'); return ''; }
+    return who;
+  }
+
+  /* lunch */
+  function takeLunch(k, p) {
+    var pick = String((p && p.pick) || ''); if (pick.indexOf('x:') === 0) { pick = cleanShop(pick.slice(2)); pick = pick ? 'x:' + pick : ''; } else if (!LUNCH.some(function (l) { return l[0] === pick; })) pick = '';
+    lunch[k] = { day: String((p && p.day) || ''), by: String((p && p.by) || '').slice(0, 24), pick: pick, ts: +((p && p.ts)) || 0 };
+  }
+  function tally() { /* the choices of today: [value, icon, label, names] */
+    var td = todayYmd(), out = LUNCH.map(function (l) { return [l[0], l[1], l[2], []]; });
+    Object.keys(lunch).sort(function (a, b) { return lunch[a].ts - lunch[b].ts; }).forEach(function (k) {
+      var v = lunch[k]; if (v.day !== td || !v.pick) return;
+      var o = out.filter(function (x) { return x[0].toLowerCase() === v.pick.toLowerCase(); })[0]; if (!o) { o = [v.pick, '🏠', v.pick.slice(2), []]; out.push(o); }
+      o[3].push(v.by || 'ทีม QE');
+    });
+    return out;
+  }
+  function myLunch() { var me = meA(), v = me && lunch[me.deskKey]; return v && v.day === todayYmd() ? v.pick : ''; }
+  async function voteLunch(pick) {
+    if (teamBusy) return; var who = teamWho('โหวต'); if (!who) return;
+    var key = meA().deskKey, old = lunch[key], now = myLunch(), p = { kind: 'lunch', key: key, by: who, day: todayYmd(), pick: now && now.toLowerCase() === pick.toLowerCase() ? '' : pick, ts: Date.now() }, ok = false;
+    teamBusy = 'lunch'; shareBusy++; takeLunch(key, p); showLunch();
+    try { ok = await upsertPresenceKey(SHARE_PFX + 'lunch_' + key, p); } finally { teamBusy = ''; shareBusy--; }
+    if (!ok) { if (old) lunch[key] = old; else delete lunch[key]; say('⚠️ ยังไม่ได้บันทึกโหวต ตรวจการล็อกอินหรืออินเทอร์เน็ต'); }
+    showLunch();
+  }
+  function showLunch() { drawLunch(); redrawModal('lunch', openLunch); }
+  function openLunch() {
+    var L = tally(), all = L.reduce(function (s, o) { return s + o[3].length; }, 0), mine = myLunch().toLowerCase(), ro = isViewerRole();
+    openScreenModal('🍱 วันนี้กินอะไรดี', '<p class="vo-mut">' + (all ? 'โหวตแล้ว ' + all + ' คน' : 'ยังไม่มีคนโหวต') + ' · เริ่มใหม่ทุกวัน' + (ro ? '' : ' · แตะซ้ำเพื่อยกเลิก') + '</p><ul class="vo-lu">' + L.map(function (o) {
+      var on = o[0].toLowerCase() === mine;
+      return '<li><button type="button" data-tm="vote:' + esc(o[0]) + '" aria-pressed="' + on + '"' + (ro ? ' disabled' : '') + ' style="--p:' + (all ? Math.round(o[3].length / all * 100) : 0) + '%"><i aria-hidden="true">' + o[1] + '</i><span><b>' + esc(o[2]) + '</b><small>' + (o[3].length ? esc(o[3].join(', ')) : 'ยังไม่มีคนเลือก') + '</small></span><em>' + (on ? '✔ ' : '') + o[3].length + '</em></button></li>';
+    }).join('') + '</ul>' + (ro ? '<p class="vo-ro-note">👁️ บัญชีดูอย่างเดียวดูผลโหวตได้ แต่โหวตไม่ได้</p>' : '<form class="vo-lu-frm"><input type="text" class="vo-tv-inp" name="shop" maxlength="28" autocomplete="off" aria-label="ชื่อร้านหรือเมนูอื่น" placeholder="ร้านหรือเมนูอื่น…"><button type="submit" class="btn-p">＋ เพิ่มและโหวต</button></form>'), 'lunch');
+  }
+  function drawLunch() { /* the board behind the canteen counter */
+    if (!tm3) return; var L = tally().filter(function (o) { return o[3].length; }).sort(function (a, b) { return b[3].length - a[3].length; }), all = L.reduce(function (s, o) { return s + o[3].length; }, 0), key = JSON.stringify([todayYmd(), L]); if (tm3.lunchKey === key) return; tm3.lunchKey = key;
+    var c = tm3.board.getContext('2d'), F = '"Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif'; c.fillStyle = '#14322b'; c.fillRect(0, 0, 920, 320); c.strokeStyle = '#c08a4e'; c.lineWidth = 14; c.strokeRect(7, 7, 906, 306);
+    c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = '#fef3c7'; c.font = '800 44px ' + F; c.fillText('🍱 วันนี้กินอะไรดี', 36, 54);
+    c.textAlign = 'right'; c.font = '700 32px ' + F; c.fillStyle = '#a7f3d0'; c.fillText(all ? 'โหวตแล้ว ' + all + ' คน' : '', 884, 54);
+    if (!all) { c.textAlign = 'center'; c.fillStyle = '#ffffff'; c.font = '800 46px ' + F; c.fillText('ยังไม่มีคนโหวต', 460, 160); c.fillStyle = '#a7f3d0'; c.font = '700 36px ' + F; c.fillText('คลิกป้ายนี้เพื่อเลือกคนแรก', 460, 228); }
+    L.slice(0, 3).forEach(function (o, i) {
+      var y = 122 + i * 68; c.fillStyle = 'rgba(255,255,255,.12)'; rr2d(c, 36, y - 27, 848, 54, 12); c.fill(); c.fillStyle = i ? '#0f766e' : '#d97706'; rr2d(c, 36, y - 27, Math.max(70, 848 * o[3].length / all), 54, 12); c.fill();
+      c.fillStyle = '#ffffff'; c.font = '800 34px ' + F; c.textAlign = 'left'; c.fillText(o[1] + ' ' + o[2], 54, y + 1); c.textAlign = 'right'; c.fillText(String(o[3].length), 866, y + 1);
+    });
+    tm3.boardTex.needsUpdate = true;
+  }
+
+  /* coffee */
+  function cupOn(a) { return a.cup > Date.now() && a.cup < Date.now() + CUP_MS + 60000; }
+  function brew() {
+    var me = meA(); if (!me) { say('ต้องล็อกอินก่อน'); return; }
+    if (cupOn(me)) { showZoneBanner('☕ คุณถือกาแฟอยู่แล้ว'); return; }
+    if (Math.hypot(me.x - COFFEE.x, me.z - COFFEE.z) < 2.6) { pour(); return; }
+    brewAt = Date.now(); walkMeTo(COFFEE.x, COFFEE.z);
+  }
+  function pour() {
+    brewAt = 0; myPref.cup = Date.now() + CUP_MS; savePref(); playSfx('pour'); syncWorld(false); pushMyLive(true); showZoneBanner('☕ ได้กาแฟแล้ว ถือไว้ 10 นาที');
+  }
+  function stepTeamMe(me) { /* called a few times a second */
+    if (brewAt && Date.now() - brewAt > 45000) brewAt = 0;
+    if (brewAt && !me._moving) { if (Math.hypot(me.x - COFFEE.x, me.z - COFFEE.z) < 2.6) pour(); else if (Date.now() - brewAt > 1500) brewAt = 0; }
+  }
+  function stepTeam(e, a, now, anim) { /* the steam of the cup and the sign of somebody who asks for a hand */
+    var on = cupOn(a), h = helpOf(a.deskKey), i;
+    if (on && !e.steam) {
+      var g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(15), 3));
+      e.steam = new T.Points(g, new T.PointsMaterial({ color: '#ffffff', map: getDotTex(), size: 0.3, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })); e.steam.frustumCulled = false; e.group.add(e.steam);
+    }
+    if (e.steam) {
+      e.steam.visible = on && !(a._moving && anim);
+      if (e.steam.visible) {
+        var arm = a.look.prop === 'auto' || a.look.prop === 'none' || a.look.prop === 'mug' ? e.armR : e.armL, P = e.steam.geometry.attributes.position; if (!_sv) _sv = new T.Vector3();
+        e.group.worldToLocal(arm.localToWorld(_sv.set(0, -0.5, 0.16)));
+        for (i = 0; i < 5; i++) { var f = anim ? (now / 2600 + i / 5) % 1 : i / 5; P.setXYZ(i, _sv.x + Math.sin(f * 7 + i) * 0.05, _sv.y + f * 0.7, _sv.z); } P.needsUpdate = true;
+      }
+    }
+    if (h && !e.sos) { e.sos = makeSignSprite('🆘', '#ffffff', '#0f172a', '#dc2626', 96, 96, 0.72); e.sos.position.set(-0.8, 2.5, 0); e.body.add(e.sos); }
+    if (e.sos) { e.sos.visible = !!h; if (h) e.sos.position.y = 2.5 + (anim ? Math.abs(Math.sin(now / 420)) * 0.16 : 0); }
+  }
+
+  /* the bell */
+  function ringBell() {
+    var who = teamWho('สั่นระฆัง'); if (!who) return;
+    var left = BELL_MS - (Date.now() - Math.max(lastBell, myPref.bell || 0)); if (left > 0) { showZoneBanner('🔔 เพิ่งสั่นไป อีก ' + Math.ceil(left / 60000) + ' นาทีสั่นได้อีก'); return; }
+    sendReaction('🔔'); ringFx(who);
+  }
+  function ringFx(who) {
+    lastBell = myPref.bell = Date.now(); savePref(); bellSwing = performance.now(); if (myPref.status !== 'dnd') playSfx('bell');
+    launchFirework(BELL_POS.x, 4.6, BELL_POS.z + 1);
+    [[-16, 25, -44], [0, 30, -48], [16, 26, -45]].forEach(function (p, i) { setTimeout(function () { if (active) launchFirework(p[0], p[1], p[2]); }, 350 + i * 260); });
+    showZoneBanner('🔔 ' + who + ' สั่นระฆังฉลองให้ทีม 🎉');
+  }
+
+  /* a hand, please */
+  function takeHelp(k, p) { helps[k] = { by: String((p && p.by) || '').slice(0, 24), at: +((p && p.at)) || 0, m: String((p && p.m) || ''), off: !!(p && p.off) }; }
+  function helpOf(k) { var h = helps[k], g = h ? Date.now() - h.at : 0; return h && !h.off && g < HELP_MS && g > -120000 ? h : null; }
+  function helpTxt(h) { var x = HELPS.filter(function (o) { return o[0] === h.m; })[0] || HELPS[0]; return x[2]; }
+  function setHelp() { actors.forEach(function (a) { var h = helpOf(a.deskKey); if (h) { a.statusTxt = '🆘 ' + helpTxt(h); a.statusCol = '#dc2626'; } }); }
+  async function sendHelp(m) { /* m '' = no longer needed */
+    if (teamBusy) return; var who = teamWho('ขอแรงช่วย'); if (!who) return;
+    var key = meA().deskKey, old = helps[key], p = { kind: 'help', key: key, by: who, at: Date.now(), m: m || (old && old.m) || '', off: m ? 0 : 1 }, ok = false;
+    teamBusy = 'help'; shareBusy++; try { ok = await upsertPresenceKey(SHARE_PFX + 'help_' + key, p); } finally { teamBusy = ''; shareBusy--; }
+    if (!ok) { say('⚠️ ส่งไม่สำเร็จ ตรวจการล็อกอินหรืออินเทอร์เน็ต'); return; }
+    takeHelp(key, p); syncWorld(false); redrawModal('help', openHelp); say(m ? '🆘 ส่งแล้ว ทีมจะเห็นภายในราว 1 นาที' : '🙏 ปิดการขอแรงแล้ว');
+  }
+  function openHelp() {
+    var me = meA(), h = me && helpOf(me.deskKey), ro = isViewerRole(), oth = actors.filter(function (a) { return !a.isMe && helpOf(a.deskKey); });
+    openScreenModal('🆘 ขอแรงเพื่อนช่วย', (oth.length ? '<ul class="vo-hp-l">' + oth.map(function (a) { var x = helpOf(a.deskKey); return '<li><span><b>' + esc(a.nick) + '</b><small>' + esc(helpTxt(x)) + ' · ' + agoTxt(x.at) + '</small></span><button type="button" class="btn-g" data-tm="go:' + esc(a.deskKey) + '">🚶 เดินไปหา</button></li>'; }).join('') + '</ul>' : '') +
+      (ro ? '<p class="vo-ro-note">👁️ บัญชีดูอย่างเดียวขอแรงช่วยไม่ได้</p>' : h ? '<div class="vo-hp-on"><b>กำลังขอแรง: ' + esc(helpTxt(h)) + '</b><small>ปิดเองในอีก ' + Math.max(1, Math.ceil((h.at + HELP_MS - Date.now()) / 60000)) + ' นาที</small></div><div class="vo-macts"><button type="button" class="btn-p" data-tm="help:">✔ ได้คนช่วยแล้ว</button></div>' :
+        '<p class="vo-mut">เลือก 1 ข้อเพื่อส่งทันที ทีมที่เปิด QE Tracker หน้าไหนก็เห็น ปิดเองใน 15 นาที</p><div class="vo-hp">' + HELPS.map(function (o) { return '<button type="button" data-tm="help:' + o[0] + '"><i aria-hidden="true">' + o[1] + '</i>' + o[2] + '</button>'; }).join('') + '</div>'), 'help');
+  }
+
+  /* the team bar */
+  function cleanKz(p) { var by = (p && p.by) || {}; return { n: whole(p && p.n), by: { ack: whole(by.ack), gemba: whole(by.gemba), note: whole(by.note) } }; }
+  function maxKz(a, b) { return { n: Math.max(a.n, b.n), by: { ack: Math.max(a.by.ack, b.by.ack), gemba: Math.max(a.by.gemba, b.by.gemba), note: Math.max(a.by.note, b.by.note) } }; }
+  function gotGifts(n) { return GIFTS.filter(function (g) { return n >= g[1]; }); }
+  function takeKz(p) {
+    var was = kz, c = cleanKz(p); kz = was ? maxKz(was, c) : c; syncGifts(); redrawModal('kaizen', openKaizen);
+    if (was && active) gotGifts(kz.n).slice(gotGifts(was.n).length).forEach(function (g) { playSfx('celebrate'); showZoneBanner(g[2] + ' ทีมปลดล็อก' + g[3] + 'แล้ว 🎉'); });
+  }
+  function kzBook() { var td = todayYmd(), b = myPref.kz; if (!b || typeof b !== 'object') b = {}; if (b.day !== td) b = { day: td, seen: {}, pend: b.pend }; b.seen = b.seen || {}; b.pend = cleanKz({ by: b.pend }).by; myPref.kz = b; return b; }
+  /* the same thing counts once a day for one person; notes at most three */
+  function earn(kind, id) {
+    var me = meA(); if (!me || isViewerRole()) return; var b = kzBook(), pre = me.deskKey + '|' + kind + '|', k = pre + id;
+    if (b.seen[k] || (kind === 'note' && Object.keys(b.seen).filter(function (x) { return x.indexOf(pre) === 0; }).length >= 3)) return;
+    b.seen[k] = 1; b.pend[kind]++; savePref(); flushKz();
+  }
+  async function flushKz() { /* points wait on this computer until they are really in the cloud */
+    var b = kzBook(), send = Object.assign({}, b.pend), pts = 0; Object.keys(KZ).forEach(function (k) { pts += send[k] * KZ[k][0]; });
+    if (!pts || kzBusy || !canWriteLive()) return; kzBusy = true; shareBusy++; var ok = false, p;
+    try {
+      var rows = await ackGet('record_key=eq.' + encodeURIComponent(SHARE_PFX + 'kaizen'));
+      if (rows) {
+        p = cleanKz(rows[0] && rows[0].payload); if (kz) p = maxKz(p, kz); p.n += pts; Object.keys(send).forEach(function (k) { p.by[k] += send[k]; });
+        ok = await upsertPresenceKey(SHARE_PFX + 'kaizen', { kind: 'kaizen', v: 283, ts: Date.now(), n: p.n, by: p.by });
+      }
+    } finally { kzBusy = false; shareBusy--; }
+    if (!ok) return; b = kzBook(); Object.keys(send).forEach(function (k) { b.pend[k] = Math.max(0, b.pend[k] - send[k]); }); savePref();
+    if (!kz) kz = cleanKz({ n: p.n - pts }); if (active) showZoneBanner('⭐ ทีมได้ +' + pts + ' แต้ม Kaizen'); takeKz(p);
+  }
+  function openKaizen() {
+    var k = kz || cleanKz(null), got = gotGifts(k.n).length, nx = GIFTS[got], from = got ? GIFTS[got - 1][1] : 0, pc = nx ? Math.round((k.n - from) / (nx[1] - from) * 100) : 100;
+    openScreenModal('⭐ แถบ Kaizen ของทีม', '<div class="vo-kz"><b>' + k.n.toLocaleString() + ' <small>แต้มรวมของทีม</small></b><div class="vo-kz-bar" role="progressbar" aria-label="ความคืบหน้าไปของชิ้นต่อไป" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pc + '"><i style="width:' + pc + '%"></i></div><p>' + (nx ? 'อีก ' + (nx[1] - k.n) + ' แต้ม ได้ ' + nx[2] + ' ' + nx[3] : '🎉 ปลดล็อกครบทุกชิ้นแล้ว') + '</p></div>' +
+      '<ul class="vo-kz-g">' + GIFTS.map(function (g, i) { return '<li' + (i < got ? ' class="on"' : '') + '><i aria-hidden="true">' + g[2] + '</i><b>' + g[3] + '</b><small>' + (i < got ? '✔ ปลดล็อกแล้ว' : 'ที่ ' + g[1] + ' แต้ม') + '</small></li>'; }).join('') + '</ul>' +
+      '<div class="vo-psec"><h5>แต้มมาจากไหน</h5><ul class="vo-kz-w">' + Object.keys(KZ).map(function (x) { return '<li><span>' + KZ[x][1] + ' ' + KZ[x][2] + '</span><small>+' + KZ[x][0] + ' แต้ม · ทีมทำแล้ว ' + k.by[x].toLocaleString() + ' ครั้ง</small></li>'; }).join('') + '</ul><p class="vo-mut">นับรวมทั้งทีม ไม่เก็บชื่อคน แต้มไม่ลดลง</p></div>', 'kaizen');
+  }
+
+  /* one door for every button: data-tm="what:value" */
+  function onTeamBtn(v) {
+    var i = v.indexOf(':'), k = v.slice(0, i), x = v.slice(i + 1);
+    if (k === 'vote') voteLunch(x); else if (k === 'help') sendHelp(x);
+    else if (k === 'go') { var a = actors.filter(function (z) { return z.deskKey === x; })[0]; closeScreenModal(); if (a) walkMeTo(a.x + 1.6, a.z + 1.2); }
+    else if (k === 'open') { setPop(''); if (x === 'lunch') openLunch(); else if (x === 'help') openHelp(); else openKaizen(); }
+    else if (k === 'do') { setPop(''); closeScreenModal(); if (x === 'brew') brew(); else ringBell(); }
+  }
+
+  /* the things in the room; built after the campus was merged, so each keeps its own mesh */
+  function buildTeam() {
+    var g = new T.Group(), p = newPen(), bell = newPen(), cv = D.createElement('canvas'), m, s; scene.add(g); cv.width = 920; cv.height = 320;
+    tm3 = { g: g, board: cv, boardTex: new T.CanvasTexture(cv), gifts: {} }; tm3.boardTex.encoding = T.sRGBEncoding; tm3.boardTex.anisotropy = 4;
+    m = new T.Mesh(new T.PlaneGeometry(4.6, 1.6), new T.MeshBasicMaterial({ map: tm3.boardTex, toneMapped: false })); m.position.set(46, 3.2, 6.285); m.userData = { voKind: 'team', voRef: 'open:lunch' }; g.add(m); interactables.push(m); drawLunch();
+    m = addHit(g, 0.95, 1.5, 2.1, { voKind: 'team', voRef: 'do:brew' }); m.position.x = COFFEE.x; m.position.z = 8.2; interactables.push(m);
+    /* bell */
+    [-0.72, 0.72].forEach(function (x) { paint(p, 'box', '#7c4a24', [x, 1.2, 0], 0, [0.14, 2.4, 0.14], 0.014); paint(p, 'box', '#5b3416', [x, 0.07, 0], 0, [0.26, 0.14, 0.8], 0.014); }); paint(p, 'box', '#7c4a24', [0, 2.42, 0], 0, [1.9, 0.16, 0.2], 0.014);
+    paint(bell, tube([[0, 0.05], [-0.06, 0.19], [-0.2, 0.27], [-0.46, 0.33], [-0.62, 0.45], [-0.68, 0.47]], {}), '#f5b921', 0, 0, 1, 0.016); paint(bell, tube([[-0.5, 0.35], [-0.56, 0.4]], { lift: 0.012 }), '#b7791f'); paint(bell, 'disc', '#4a2f0b', [0, -0.67, 0], [90, 0, 0], 0.45);
+    paint(bell, 'ball', '#b7791f', [0, -0.72, 0], 0, 0.11, 0.012); paint(bell, 'box', '#dc2626', [0, -0.98, 0], 0, [0.045, 0.42, 0.045]);
+    m = penMesh(p, g, true); m.position.set(BELL_POS.x, 0.22, BELL_POS.z); tm3.bell = penMesh(bell, g, true); tm3.bell.position.set(BELL_POS.x, 2.56, BELL_POS.z);
+    m = addHit(g, 0.95, 2.6, 1.5, { voKind: 'team', voRef: 'do:ring' }); m.position.x = BELL_POS.x; m.position.z = BELL_POS.z; interactables.push(m); addCollider(BELL_POS.x - 1, BELL_POS.x + 1, BELL_POS.z - 0.4, BELL_POS.z + 0.4);
+    s = makeSignSprite('🔔 ระฆังฉลอง', 'rgba(15,23,42,0.92)', '#fde047', '#f59e0b', 240, 64, 2.9); s.position.set(BELL_POS.x, 3.35, BELL_POS.z + 0.1); g.add(s); addSign(s, 30, 0.36, 1.7); tapSign(s, 'team', 'do:ring');
+    syncGifts();
+  }
+  var GIFT3D = {
+    espresso: function (g) {
+      var p = newPen(); paint(p, 'box', '#e2e8f0', [0, 0.5, 0], 0, [1.5, 0.7, 0.85], 0.016); paint(p, 'box', '#b91c1c', [0, 0.92, 0], 0, [1.56, 0.16, 0.92], 0.014); paint(p, 'box', '#334155', [0, 0.1, 0.12], 0, [1.5, 0.12, 1.05], 0.014); paint(p, 'box', '#1e293b', [0, 0.52, 0.43], 0, [1.3, 0.34, 0.02]);
+      [-0.38, 0.38].forEach(function (x) { paint(p, 'can', '#94a3b8', [x, 0.42, 0.55], 0, [0.11, 0.12, 0.11], 0.01); paint(p, 'can', '#3f2410', [x, 0.41, 0.74], [90, 0, 0], [0.035, 0.3, 0.035], 0.008); paint(p, 'can', '#ffffff', [x, 0.24, 0.55], 0, [0.1, 0.14, 0.1], 0.01); });
+      [-0.5, -0.25, 0, 0.25, 0.5].forEach(function (x) { paint(p, 'can', '#ffffff', [x, 1.07, 0], 0, [0.09, 0.13, 0.09], 0.01); }); paint(p, 'bead', '#fde047', [0, 0.72, 0.44], 0, 0.06);
+      penMesh(p, g, true).position.set(49.3, 1.61, 8.2);
+    },
+    arcade: function (g) {
+      var p = newPen(), m; paint(p, 'box', '#4338ca', [0, 0.55, 0], 0, [1.05, 1.1, 0.9], 0.016); paint(p, 'box', '#4338ca', [0, 1.6, -0.18], 0, [1.05, 1.1, 0.54], 0.016); paint(p, 'box', '#f472b6', [0, 2.2, -0.06], 0, [1.12, 0.26, 0.8], 0.014); paint(p, 'box', '#0b1020', [0, 1.62, 0.1], [-10, 0, 0], [0.86, 0.74, 0.03]);
+      paint(p, 'box', '#1e1b4b', [0, 1.13, 0.22], [14, 0, 0], [1.05, 0.08, 0.6], 0.012); paint(p, 'can', '#e2e8f0', [-0.28, 1.25, 0.24], 0, [0.025, 0.2, 0.025]); paint(p, 'ball', '#ef4444', [-0.28, 1.37, 0.24], 0, 0.07, 0.01); [['#fde047', 0.08], ['#22c55e', 0.24], ['#38bdf8', 0.4]].forEach(function (b) { paint(p, 'can', b[0], [b[1], 1.18, 0.26], [14, 0, 0], [0.055, 0.04, 0.055], 0.008); });
+      [[-0.28, 1.8, '#f472b6'], [-0.09, 1.8, '#f472b6'], [0.1, 1.8, '#38bdf8'], [0.29, 1.8, '#38bdf8'], [-0.18, 1.66, '#fde047'], [0.02, 1.66, '#fde047'], [0.2, 1.66, '#fde047'], [0, 1.4, '#4ade80']].forEach(function (b) { paint(p, 'box', b[2], [b[0], b[1], 0.125 + (b[1] - 1.62) * -0.17], [-10, 0, 0], [0.13, 0.08, 0.02]); });
+      paint(p, 'box', '#fde047', [0, 0.62, 0.455], 0, [0.5, 0.36, 0.02]); m = penMesh(p, g, true); m.position.set(38.5, 0.28, 10.4); m.rotation.y = Math.PI / 2; m = addHit(g, 0.75, 2.4, 1.4, { voKind: 'team', voRef: 'game:' }); m.position.x = 38.5; m.position.z = 10.4; interactables.push(m); addCollider(37.9, 39.1, 9.8, 11, 2.6);
+    },
+    koi: function (g) {
+      var p = newPen(), f = newPen(), m; paint(p, 'can', '#3aa6c9', [0, 0.06, 0], 0, [2.05, 0.1, 1.45]);
+      for (var i = 0; i < 18; i++) { var w = i / 18 * Math.PI * 2, r = 0.3 + (i * 7 % 5) * 0.025; paint(p, 'ball', i % 3 ? '#94a3b8' : '#cbd5e1', [Math.cos(w) * 2.15, 0.12, Math.sin(w) * 1.55], [0, i * 40, 0], [r * 1.15, r * 0.7, r], 0.014); }
+      [[-1, -0.6, 0.34], [-0.55, -0.9, 0.24], [1.2, 0.5, 0.3]].forEach(function (l) { paint(p, 'can', '#2f9e55', [l[0], 0.13, l[1]], 0, [l[2], 0.03, l[2]], 0.01); }); paint(p, 'ball', '#f9a8d4', [-1, 0.22, -0.6], 0, [0.15, 0.11, 0.15], 0.01); paint(p, 'bead', '#fde047', [-1, 0.32, -0.6], 0, 0.05);
+      m = penMesh(p, g, false); m.position.set(49.8, 0.22, 31.1); m.receiveShadow = true;
+      [['#f97316', 0, 1], ['#ffffff', 2.1, 0.82], ['#facc15', 4.2, 0.92]].forEach(function (k) { var x = Math.cos(k[1]) * 0.95, z = Math.sin(k[1]) * 0.95, d = -k[1] * 180 / Math.PI; paint(f, 'ball', k[0], [x, 0, z], [0, d, 0], [0.12 * k[2], 0.06, 0.32 * k[2]], 0.01); paint(f, 'ball', k[0] === '#ffffff' ? '#ef4444' : '#ffffff', [x, 0.035, z], [0, d, 0], [0.08 * k[2], 0.045, 0.12 * k[2]]); paint(f, 'cone', k[0], [x - Math.sin(k[1]) * -0.38 * k[2], 0, z - Math.cos(k[1]) * 0.38 * k[2]], [0, d, 0], [0.12, 0.03, 0.12]); });
+      tm3.fish = new T.Group(); tm3.fish.position.set(49.8, 0.36, 31.1); tm3.fish.scale.z = 0.72; g.add(tm3.fish); penMesh(f, tm3.fish, false); addCollider(47.6, 52, 29.6, 32.6);
+    },
+    lights: function (g) { /* bulbs hanging between the ribs of the pergola, both sides */
+      var p = newPen(), c = newPen(), cols = ['#fde047', '#fb923c', '#f472b6', '#7dd3fc', '#86efac'], m, n = 0;
+      [-5.85, 5.85].forEach(function (sx) { for (var r = 0; r < 7; r++) { var pts = []; for (var i = 0; i <= 4; i++) { var t = i / 4, y = 4.2 - Math.sin(t * Math.PI) * 0.55, z = 6.2 + (r + t) * 2.55; pts.push([46 + sx, y, z, 0.02]); if (i) paint(p, 'ball', cols[n++ % 5], [46 + sx, y - 0.14, z], 0, 0.115); } paint(c, limb(pts, 4), '#334155'); } });
+      penMesh(c, g, false); m = penMesh(p, g, false); m.material = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+    }
+  };
+  function syncGifts() { if (!tm3 || !kz) return; gotGifts(kz.n).forEach(function (x) { if (tm3.gifts[x[0]]) return; var g = new T.Group(); tm3.g.add(g); tm3.gifts[x[0]] = g; GIFT3D[x[0]](g); }); }
+  function stepTeam3D(now, tSec, anim) {
+    if (!tm3) return; var s = (now - bellSwing) / 1000; tm3.bell.rotation.z = anim && bellSwing && s < 4 ? Math.sin(s * 9) * 0.5 * (1 - s / 4) : 0; if (tm3.fish && anim) tm3.fish.rotation.y = -tSec * 0.35;
+  }
+
+  /* ---------- 60fps 3D Animation & Camera Loop ---------- */
+  function stepLoop(now) {
+    if (!active || !renderer || !scene || !camera || D.hidden) { rafId = 0; return; }
+    if (perfMode === 'eco' && now - lastRenderAt < 32) { rafId = rAF(stepLoop); return; }
+    lastRenderAt = now;
+    var dt = lastTs ? Math.min(0.05, (now - lastTs) / 1000) : 0.016; lastTs = now;
+    var anim = motionOn(), tSec = anim ? (now / 1000) : 0;
+
+    var me = actors.filter(function (a) { return a.isMe; })[0];
+    var inpFwd = (keys.up - keys.down) - joyVec.y, inpStrafe = (keys.right - keys.left) + joyVec.x;
+    if (me && (Math.abs(inpFwd) > 0.05 || Math.abs(inpStrafe) > 0.05)) {
+      backCam(); var moveYaw = (camMode === 'orbit') ? camRig.yaw : camRig.fpYaw;
+      var sinY = Math.sin(moveYaw), cosY = Math.cos(moveYaw);
+      var vx = -sinY * inpFwd + cosY * inpStrafe, vz = -cosY * inpFwd - sinY * inpStrafe;
+      var len = Math.hypot(vx, vz) || 1, spd = 11.5 * Math.min(1, len) * dt;
+      var res = resolveMove3D(me.x, me.z, me.x + (vx / len) * spd, me.z + (vz / len) * spd);
+      me.x = res.x; me.z = res.z;
+      me.tx = me.x; me.tz = me.z; me.path = null; me._moving = true; me.walkPhase += dt * 13; me.yaw = Math.atan2(vx, vz); me.targetYaw = null;
+      if (myPref.sit) { myPref.sit = false; myPref.sitAct = ''; activeSeatInfo = null; me.sit = false; updateDockToggles(); renderSeatActionBar(); }
+      updateMyZoneFromPos(me);
+      myPref.x = Number(me.x.toFixed(1)); myPref.z = Number(me.z.toFixed(1)); myPref.customPos = true; myPref.manual = true;
+    }
+
+    actors.forEach(function (a) {
+      if (a.path && a.path.length) {
+        var wp = a.path[0], wdx = wp.x - a.x, wdz = wp.z - a.z, wd = Math.hypot(wdx, wdz);
+        if (wd < (a.isMe && a.path.length > 1 ? 0.3 : 0.75)) { a.path.shift(); if (a.path.length) { a.tx = a.path[0].x; a.tz = a.path[0].z; } }
+        else { a.tx = wp.x; a.tz = wp.z; }
+      }
+      var dx = a.tx - a.x, dz = a.tz - a.z, dist = Math.hypot(dx, dz);
+      if (dist > 0.14) {
+        a._moving = true;
+        var step = Math.min(dist, a.isMe && !a.sit ? 14 * dt : Math.max(9.5 * dt, dist * dt * 5.2));
+        var nx = a.x + (dx / dist) * step, nz = a.z + (dz / dist) * step;
+        if (a.isMe && !a.sit) { var rm = resolveMove3D(a.x, a.z, nx, nz), went = Math.hypot(rm.x - a.x, rm.z - a.z); a.x = rm.x; a.z = rm.z;
+          if (went < step * 0.3 && a.path && a.path.length && now - (a._replanAt || 0) > 400) { a._replanAt = now; var goal = a.path[a.path.length - 1]; a.path = buildDoorwayPath(a.x, a.z, goal.x, goal.z); a.tx = a.path[0].x; a.tz = a.path[0].z; } } else { a.x = nx; a.z = nz; }
+        a.yaw = Math.atan2(dx, dz); a.walkPhase += dt * 13;
+      } else {
+        if (!(a.isMe && (Math.abs(inpFwd) > 0.05 || Math.abs(inpStrafe) > 0.05))) a._moving = false;
+        if (a.targetYaw != null) a.yaw = a.targetYaw;
+      }
+      var entry = ensureActorMesh(a); if (!entry) return;
+      if (dress && a.isMe) { poseMirror(entry, a, now, dt, anim); return; }
+      entry.group.position.set(a.x, 0.22, a.z); entry.group.rotation.y += anim ? turnTo(entry.group.rotation.y, a.yaw || 0) * Math.min(1, dt * 12) : turnTo(entry.group.rotation.y, a.yaw || 0);
+      entry.group.visible = !(a.isMe && camMode === 'first') && !(dress && (dress.build ? Math.hypot(a.x - dress.slot.x, a.z - dress.slot.z) < 5.5 : Math.hypot(a.x - dress.x, a.z - dress.z) < 2.6)); /* nobody stands in the mirror */
+
+      var sitting = !a._moving && a.sit;
+      entry.cushion.visible = sitting && !(a.isMe && activeSeatInfo);
+      entry.handBadge.visible = !!a.hand;
+      var sw = a._moving && anim ? Math.sin(a.walkPhase) * 0.68 : 0;
+      if (sitting) {
+        entry.body.position.y = -0.22; entry.legL.rotation.x = -1.25; entry.legR.rotation.x = -1.25;
+        if (a.sitAct === 'type' && anim) { entry.armL.rotation.x = -0.85 + Math.sin(tSec * 12) * 0.14; entry.armR.rotation.x = a.hand ? -2.6 : (-0.85 - Math.sin(tSec * 12) * 0.14); }
+        else if (a.sitAct === 'sip' && anim) { entry.armL.rotation.x = -0.2; entry.armR.rotation.x = a.hand ? -2.6 : (-1.2 + Math.sin(tSec * 3.5) * 0.35); }
+        else if (a.sitAct === 'note' && anim) { entry.armL.rotation.x = -0.7; entry.armR.rotation.x = a.hand ? -2.6 : (-0.95 + Math.sin(tSec * 7) * 0.22); }
+        else { entry.armL.rotation.x = -0.35; entry.armR.rotation.x = a.hand ? -2.6 : -0.35; }
+      } else {
+        entry.body.position.y = a._moving && anim ? Math.abs(Math.cos(a.walkPhase)) * 0.18 : 0;
+        entry.legL.rotation.x = sw; entry.legR.rotation.x = -sw;
+        entry.armL.rotation.x = -sw; entry.armR.rotation.x = a.hand ? -2.6 : sw;
+      }
+      stepRest(entry, a, now, dt, anim, sitting); stepGesture(entry, a, now, anim, sitting);
+      stepMood(entry, a, moodOf(a)); stepGear(entry, a, now, anim, false); stepTeam(entry, a, now, anim);
+      if (a.isMe) stepSound(a, now);
+      entry.haloMat.color.set(a.halo === 'dnd' ? '#dc2626' : a.halo === 'focus' ? '#6366f1' : a.halo === 'meeting' ? '#7c3aed' : a.halo === 'field' ? '#06b6d4' : a.online ? '#22c55e' : '#94a3b8');
+      entry.haloMat.opacity = a.online ? 0.56 : 0.18;
+      updateActorLabel(entry, a, now);
+    });
+
+    if (anim) {
+      if (holoGroup) {
+        var r1 = holoGroup.getObjectByName('r1'), r2 = holoGroup.getObjectByName('r2'), cr = holoGroup.getObjectByName('core');
+        if (r1) r1.rotation.z = tSec * 0.9; if (r2) { r2.rotation.z = -tSec * 1.2; r2.rotation.y = tSec * 0.6; }
+        if (cr) { cr.rotation.y = tSec * 1.5; cr.position.y = 2.15 + Math.sin(tSec * 2.5) * 0.16; }
+      }
+      if (skyUniforms && skyUniforms.uTime) skyUniforms.uTime.value = tSec;
+      if (futureCarSpin) futureCarSpin.rotation.y = tSec * 0.42;
+      if (waterfallTex) waterfallTex.offset.y = (tSec * 0.75) % 1;
+      wfMistPuffs.forEach(function (mp) { var ph = (tSec * 0.38 + mp.phase) % 1; mp.mesh.position.y = 1.4 + ph * 4.5; mp.mesh.position.x = mp.baseX + Math.sin(tSec * 1.5 + mp.phase * 10) * 0.9; mp.mesh.material.opacity = (1 - ph) * 0.5; });
+      if (xmasGroup && xmasGroup.visible) {
+        xmasStars.forEach(function (st) { st.rotation.y = tSec * 1.4; });
+        xmasBulbs.forEach(function (b) { var sc = 0.85 + 0.32 * Math.sin(tSec * 4.2 + b.phase); b.mesh.scale.setScalar(sc); });
+        xmasSantas.forEach(function (sa) { sa.armR.rotation.z = Math.sin(tSec * 4.0 + sa.phase) * 0.32; });
+        if (snowPoints && snowPoints.geometry) {
+          var spArr = snowPoints.geometry.attributes.position.array;
+          for (var si = 0; si < spArr.length; si += 3) {
+            spArr[si + 1] -= dt * 2.4;
+            spArr[si] += Math.sin(tSec + si) * dt * 0.4;
+            if (spArr[si + 1] < 0.4) spArr[si + 1] = 28;
+          }
+          snowPoints.geometry.attributes.position.needsUpdate = true;
+        }
+      }
+      if (nyGroup && nyGroup.visible) {
+        nySparks.forEach(function (sp) { sp.mesh.rotation.y = tSec * 1.8 + sp.phase; sp.mesh.scale.setScalar(0.9 + 0.22 * Math.sin(tSec * 4 + sp.phase)); });
+        nyLanterns.forEach(function (ln) {
+          ln.g.position.y += dt * ln.spd;
+          ln.g.position.x = ln.bx + Math.sin(tSec * 0.7 + ln.phase) * 1.6;
+          if (ln.g.position.y > 34) ln.g.position.y = 5.5;
+        });
+      }
+      if (sakuraGroup && sakuraGroup.visible && sakuraPetals && sakuraPetals.geometry) {
+        var skArr = sakuraPetals.geometry.attributes.position.array;
+        for (var ski = 0; ski < skArr.length; ski += 3) {
+          skArr[ski + 1] -= dt * 1.85;
+          skArr[ski] += (1.1 + Math.sin(tSec * 1.4 + ski) * 0.65) * dt;
+          if (skArr[ski + 1] < 0.4) { skArr[ski + 1] = 26; skArr[ski] = (Math.random() - 0.5) * 130; }
+          if (skArr[ski] > 66) skArr[ski] = -66;
+        }
+        sakuraPetals.geometry.attributes.position.needsUpdate = true;
+      }
+      if (trophyMeshes.delayCup && trophyMeshes.delayCup.halo.visible) trophyMeshes.delayCup.halo.rotation.y = tSec * 2.2;
+      if (trophyMeshes.oeeCup && trophyMeshes.oeeCup.halo.visible) trophyMeshes.oeeCup.halo.rotation.y = -tSec * 2.2;
+      if (perfMode !== 'eco' && (seasonTheme === 'newyear' || trophyState.zeroDelay) && now - lastAutoFwAt > (seasonTheme === 'newyear' ? 3600 : 7500)) {
+        lastAutoFwAt = now;
+        launchFirework(-18 + Math.random() * 36, 24 + Math.random() * 10, -44 - Math.random() * 6);
+      }
+      if (fireworks.length) stepFireworks(dt);
+      clouds.forEach(function (cl) { var a = cl.ang + tSec * cl.spd; cl.g.position.x = Math.cos(a) * cl.rad; cl.g.position.z = Math.sin(a) * cl.rad; });
+      if (sunMotes) sunMotes.rotation.y = tSec * 0.015;
+      qcNpcMeshes.forEach(function (qn) { var m = Math.sin(tSec * (qn.role === 'pc' ? 8 : 3.4) + qn.phase); qn.av.armR.rotation.x = -0.55 + m * 0.22; qn.av.armL.rotation.x = -0.45 - m * 0.16; });
+      windTrees.forEach(function (wt) { wt.crown.rotation.z = Math.sin(tSec * 1.8 + wt.phase) * 0.08; wt.crown.rotation.x = Math.cos(tSec * 1.4 + wt.phase) * 0.05; });
+      steamPuffs.forEach(function (sp) { var ph = (tSec * 0.45 + sp.phase) % 1; sp.mesh.position.y = 2.6 + ph * 2.1; sp.mesh.position.x = 43 + Math.sin(tSec * 2 + sp.phase * 8) * 0.22; sp.mesh.material.opacity = (1 - ph) * 0.52; });
+    }
+    qcNpcMeshes.forEach(function (qn) { stepHead(qn.av, { x: qn.x, z: qn.z, yaw: qn.yaw, busy: false, others: me ? [me] : [], anim: anim }, now, dt); });
+    lineMeshes.forEach(function (lm) {
+      var st = lineStatus(lm.bay.no);
+      var isRed = st.level === 'red', isAmb = st.level === 'amber', isNone = st.level === 'none';
+      var flash = (Math.floor(tSec * 4) % 2) === 0;
+      lm.beaconMat.color.set(isRed ? (flash ? '#ef4444' : '#fef08a') : (isAmb ? '#f59e0b' : isNone ? '#94a3b8' : '#22c55e'));
+      if (lm.stripMat) {
+        lm.stripMat.color.set(isRed ? '#dc2626' : isAmb ? '#d97706' : isNone ? '#94a3b8' : '#16a34a');
+        lm.stripMat.emissive.set(isRed ? '#ef4444' : isAmb ? '#f59e0b' : isNone ? '#475569' : '#15803d');
+      }
+      if (lm.beam && lm.beamMat) {
+        lm.beam.visible = (isRed || isAmb);
+        if (lm.beam.visible) {
+          lm.beamMat.color.set(isRed ? '#ef4444' : '#f59e0b');
+          lm.beamMat.opacity = isRed ? (0.20 + 0.16 * Math.abs(Math.sin(tSec * 5 + lm.phase))) : 0.15;
+        }
+      }
+      if (lm.bay.state !== 'breakdown' && anim) { lm.parts.forEach(function (pt, pi) { pt.position.x = -2.4 + ((tSec * 1.15 + lm.phase + pi * 1.65) % 4.9); }); lm.arm.rotation.z = Math.sin(tSec * 2.8 + lm.phase) * 0.42; }
+    });
+    if (anim) {
+      Object.keys(deskMeshes).forEach(function (dk) {
+        var dm = deskMeshes[dk];
+        if (dm && dm.ledAuraMat && dm.lateCount > 0) dm.ledAuraMat.color.set((Math.floor(tSec * 3) % 2) ? '#ef4444' : '#fca5a5');
+      });
+    }
+    if (rippleMesh && rippleStart) {
+      var ageR = (now - rippleStart) / 650;
+      if (ageR < 1) { rippleMesh.scale.setScalar(1 + ageR * 2.6); rippleMesh.material.opacity = (1 - ageR) * 0.85; } else { rippleMesh.material.opacity = 0; rippleStart = 0; }
+    }
+    for (var fi = floatEmojis.length - 1; fi >= 0; fi--) {
+      var fe = floatEmojis[fi], ageF = (now - fe.t) / 2200;
+      if (ageF >= 1) { scene.remove(fe.sp); disposeObj3D(fe.sp); floatEmojis.splice(fi, 1); continue; }
+      fe.sp.visible = ageF >= 0;
+      if (fe.at) { fe.sp.position.set(fe.at[0] + (anim ? Math.sin(ageF * 7 + fe.seed) * 0.12 : 0), fe.at[1] + (anim ? ageF * 1.3 : 0.4), fe.at[2]); }
+      var ac = fe.at ? null : actors.filter(function (a) { return a.id === fe.actorId; })[0];
+      if (ac) fe.sp.position.set(ac.x + Math.sin(ageF * 8 + fe.seed) * 0.55, 3.8 + ageF * 3.4, ac.z);
+      fe.sp.material.opacity = ageF > 0.7 ? ((1 - ageF) / 0.3) : 1;
+    }
+
+    stepBuds(now, anim); stepLight(dt); stepAmb(now, me); stepMus(now); if (camFirst && me) setCamMode('third'); /* the sign-in came a moment later */
+    var ck = anim ? Math.min(1, dt * 8.5) : 1;
+    if (me && guide && guide.follow && camMode === 'orbit') { camRig.ttx = me.x; camRig.ttz = me.z; }
+    if (me && me.path && me.path.length && me._moving && camMode === 'first' && !drag.down) { var dy = me.yaw + Math.PI - camRig.fpYaw; camRig.fpYaw += Math.atan2(Math.sin(dy), Math.cos(dy)) * Math.min(1, dt * 3); }
+    if (dress) stepMirrorCam(now, dt, anim);
+    else if (camMode === 'orbit') {
+      camRig.tx += (camRig.ttx - camRig.tx) * ck; camRig.tz += (camRig.ttz - camRig.tz) * ck;
+      camRig.yaw += (camRig.tyaw - camRig.yaw) * ck; camRig.pitch += (camRig.tpitch - camRig.pitch) * ck; camRig.dist += (camRig.tdist - camRig.dist) * ck;
+      camera.position.set(camRig.tx + Math.sin(camRig.yaw) * Math.cos(camRig.pitch) * camRig.dist, Math.max(2.2, Math.sin(camRig.pitch) * camRig.dist), camRig.tz + Math.cos(camRig.yaw) * Math.cos(camRig.pitch) * camRig.dist);
+      camera.lookAt(camRig.tx, 1.4, camRig.tz);
+    } else if (camMode === 'third' && me) {
+      stepThirdCam(me, dt, ck);
+    } else if (camMode === 'first' && me) {
+      var eyeH = myPref.sit ? 1.78 : 2.18;
+      _v3Tmp.set(me.x, eyeH, me.z);
+      camera.position.lerp(_v3Tmp, Math.min(1, dt * 16));
+      camera.lookAt(me.x - Math.sin(camRig.fpYaw) * Math.cos(camRig.fpPitch) * 10, eyeH + Math.sin(camRig.fpPitch) * 10, me.z - Math.cos(camRig.fpYaw) * Math.cos(camRig.fpPitch) * 10);
+    }
+
+    stepOffset(dt, anim); updateGpsVisual(me, tSec); stepBosses(tSec); scaleSigns();
+    if (me && tickN % 4 === 0) renderMiniMap(me);
+    if (me && tickN % 6 === 0) { updateProximityAndInteract(me); stepTeamMe(me); }
+    stepTeam3D(now, tSec, anim);
+    if (tickN % 12 === 0) stepEasy(me);
+    if (++tickN % 240 === 0) { applyLightingMode(false); syncWorld(false); }
+    syncInstances(); if (dress && cardTodo.length) drawCard();
+    if (tickN % 3 === 0) renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    rafId = rAF(stepLoop);
+  }
+
+  function updateMyZoneFromPos(me) {
+    var z = zoneAt3D(me.x, me.z), rm = roomAt3D(me.x, me.z), ln = lineAt3D(me.x, me.z);
+    me.zone = z.id; me.roomId = rm ? rm.id : ''; me.lineNo = ln ? ln.no : '';
+    var zKey = rm ? ('r:' + rm.id) : (ln ? ('l:' + ln.no) : ('z:' + z.id));
+    if (zKey !== lastZoneKey) {
+      lastZoneKey = zKey;
+      if (guide) { /* the guide chip already says where we are going */ }
+      else if (rm) showZoneBanner('🗓️ คุณเข้าสู่ ' + rm.name + (mtgData.liveRooms[rm.id] ? ' (🔴 กำลังประชุม)' : ''));
+      else if (ln) showZoneBanner('🏭 คุณเข้าสู่ไลน์ ' + ln.no + ' · ' + (ln.name || 'ABS Line'));
+      else showZoneBanner('📍 คุณเข้าสู่โซน ' + z.name);
+    }
+    if (myPref.status !== 'dnd') {
+      if (rm) { myPref.status = 'meeting'; myPref.roomId = rm.id; if (!myPref.msg) me.statusTxt = '🗓️ ' + rm.short; me.statusCol = '#7c3aed'; me.halo = 'meeting'; }
+      else if (ln) { myPref.status = 'gemba'; myPref.lineNo = ln.no; if (!myPref.msg) me.statusTxt = '🏭 ' + ln.no; me.statusCol = '#15803d'; me.halo = 'field'; }
+      else if (z.id === 'gemba') { myPref.status = 'gemba'; if (!myPref.msg) me.statusTxt = '🏭 หน้าไลน์'; me.statusCol = '#15803d'; me.halo = 'field'; }
+      else if (z.id === 'qc') { myPref.status = 'qc'; if (!myPref.msg) me.statusTxt = '🔬 QC ABS'; me.statusCol = '#0891b2'; me.halo = 'field'; }
+      else if (z.id === 'meeting') { myPref.status = 'meeting'; if (!myPref.msg) me.statusTxt = '🗓️ ประชุม'; me.statusCol = '#7c3aed'; me.halo = 'meeting'; }
+      else if (z.id === 'rest') { myPref.status = 'rest'; if (!myPref.msg) me.statusTxt = '🍽️ โรงอาหาร/ลา'; me.statusCol = '#0f766e'; me.halo = 'rest'; }
+      else if (myPref.status !== 'focus') { myPref.status = 'office'; if (!myPref.msg) me.statusTxt = '💻 Office'; me.statusCol = '#16a34a'; me.halo = 'avail'; }
+    }
+    syncStatusUi();
+  }
+
+  /* ---------- v281: looks from the cloud ----------
+     One row per person (countermeasure-voshare:profile_<desk>), written only when that person presses the ✔ button.
+     Everybody reads it with the other shared rows, so an outfit also shows while its owner is offline and is the same on every computer. */
+  var PROF_PFX = SHARE_PFX + 'profile_';
+  /* The person at this computer: the newer of the cloud row and this computer. A look saved here by somebody else is left alone and not used */
+  function myAv(key) {
+    var s = looks[key], mine = !myPref.avKey || myPref.avKey === key;
+    if (s && (!mine || s.ts > (myPref.avTs || 0))) { myPref.av = Object.assign({}, AV0, s.av); myPref.avTs = s.ts; myPref.avKey = key; savePref(); mine = true; }
+    return mine ? myPref.av : AV0;
+  }
+  function lookAv(p, isMe, rem) {
+    if (isMe) return dress ? dress.av : myAv(p.deskKey);
+    return looks[p.deskKey] ? looks[p.deskKey].av : rem && rem.av ? rem.av : null;
+  }
+  function redress(a) { /* a new look without a full sync of the world */
+    a.look = charAppearance(a.nick, a.color, lookAv(a, a.isMe, findRemoteForPerson(a)));
+    updateDeskDecor3D(a.deskKey, a.look.deskStyle || 'minimal', a.look.buddy); setBuddy(a.deskKey, a.look.buddy);
+  }
+  function takeLook(k, p) {
+    if (p.kind !== 'profile' || !p.av) return;
+    looks[k] = { av: cleanAv(p.av), ts: +p.ts || 0, desk: cleanDesk(p.desk) }; savePref(); actors.forEach(function (a) { if (a.deskKey === k) redress(a); });
+  }
+  function dropLooks(src) { /* kept from an earlier visit, but the row is gone */
+    Object.keys(looks).forEach(function (k) { if (!src['profile_' + k] && !lastSharedVer[PROF_PFX + k]) delete looks[k]; });
+  }
+  async function pushLook(key, av, ts, desk) { /* what a later version keeps in the same row stays there */
+    shareBusy++;
+    try {
+      if (!canWriteLive()) return false;
+      var rk = PROF_PFX + key, rows = await ackGet('record_key=eq.' + encodeURIComponent(rk)); if (!rows) return false;
+      var old = rows[0] && rows[0].payload && rows[0].payload.kind === 'profile' ? rows[0].payload : {};
+      if (!await upsertPresenceKey(rk, Object.assign({}, old, { kind: 'profile', key: key, by: currentUserNick() || '', ts: ts, v: 282, av: av }, desk ? { desk: desk } : {}))) return false;
+      looks[key] = { av: av, ts: ts, desk: desk || cleanDesk(old.desk) }; savePref(); return true;
+    } finally { shareBusy--; }
+  }
+
+  /* ---------- v281: the face, the helmet and the thing in the hand follow what the person is doing ----------
+     Only the status somebody chose, the place, and lines they took on. Never the amount of work or how long somebody was away. */
+  function moodOf(a) {
+    if (a.zone === 'rest' && (!a._moving || zoneAt3D(a.x, a.z).id === 'rest')) return 'nap';
+    if (!a.online) return '';
+    return a.halo === 'dnd' || a.duty ? 'firm' : a.halo === 'focus' ? 'focus' : a.halo === 'avail' ? 'glad' : '';
+  }
+  function stepMood(e, a, m) {
+    if (e.mood === m) return; e.mood = m;
+    var o = a.look; e.face = makeAnimeFaceTex(o.skin, o.shirt, !!o.isFem, false, m); e.lids = makeAnimeFaceTex(o.skin, o.shirt, !!o.isFem, true, m); setLids(e, !!(e.life && e.life.open));
+    if (Object.keys(faceTexCache).length > 40) pruneFaces();
+  }
+  function setDuty() { /* who took a line that still has the problem */
+    var by = {}; Object.keys(acks).forEach(function (no) { var k = ackOf(no); if (k) by[norm(k.by)] = k.by; }); by = Object.keys(by).map(function (n) { return by[n]; });
+    actors.forEach(function (a) { a.duty = by.some(function (n) { return matchPerson(a, n); }); });
+  }
+  var FLOOR = ZONES.filter(function (z) { return z.id === 'gemba'; })[0];
+  function stepGear(e, a, now, anim, off) { /* helmet and safety glasses for everybody on the line floor; the own hat comes back outside */
+    var m = e.geared ? 0.8 : 0, on = !off && a.x > FLOOR.x1 - m && a.x < FLOOR.x2 + m && a.z > FLOOR.z1 - m && a.z < FLOOR.z2 + m, p;
+    if (on && !e.gear) { p = newPen(); paintGear(p); e.gear = penMesh(p, e.head, true); }
+    if (on !== !!e.geared) { e.geared = on; e.gearAt = now; e.gear.visible = on; if (e.top) e.top.visible = !on; }
+    if (on) { var k = anim ? Math.min(1, (now - e.gearAt) / 300) : 1; e.gear.position.y = (1 - k) * (1 - k) * 0.7; }
+    /* "automatic" thing in the hand: a clipboard at the lines and in QC, a coffee in the canteen */
+    var free = a.look.prop === 'auto' || a.look.prop === 'none', h = !off && cupOn(a) && a.look.prop !== 'mug' ? (free ? 'mug' : 'mugL') : a.look.prop !== 'auto' ? '' : off ? (dress && dress.view === 'prop' ? 'clip' : '') : a.z < 4 ? '' : a.x < 34 ? 'clip' : a.x > 37 ? 'mug' : '';
+    if (e.holds === h) return; e.holds = h; e.hold = e.hold || {};
+    if (h && !e.hold[h]) { p = newPen(); paintProp(p, h === 'mugL' ? 'mug' : h); e.hold[h] = penMesh(p, h === 'mugL' ? e.armL : e.armR, true); }
+    Object.keys(e.hold).forEach(function (n) { e.hold[n].visible = n === h; });
+  }
+
+  /* ---------- v281: friends beside the desks ---------- */
+  var buds = {};
+  function setBuddy(k, id) {
+    var dm = deskMeshes[k], b = buds[k]; if (dm && b && b.id === id) b.g.position.y = 0.22 + (dm.petUp || 0); /* on its cushion */
+    if (!dm || (b ? b.id : 'none') === (id || 'none')) return;
+    if (b) { scene.remove(b.g); disposeObj3D(b.g); interactables = interactables.filter(function (m) { return m !== b.hit; }); delete buds[k]; }
+    if (!id || id === 'none') return;
+    b = buds[k] = buildBuddy(id); b.hit = addHit(b.g, 0.52, 1.3, 0.62, { voKind: 'buddy', voRef: k }); interactables.push(b.hit);
+    b.g.position.set(dm.slot.x + 2.9, 0.22 + (dm.petUp || 0), dm.slot.z + 2.4); scene.add(b.g);
+  }
+  function petBuddy(k) { /* only on this screen */
+    var b = buds[k], n = performance.now(); if (!b) return; b.hopT = n;
+    [0, 1, 2].forEach(function (i) {
+      var sp = makeSignSprite('❤️', 'rgba(255,255,255,0)', '#e11d48', 'rgba(255,255,255,0)', 112, 112, 0.85 - i * 0.12); sp.visible = false; sp.renderOrder = 5; scene.add(sp);
+      floatEmojis.push({ sp: sp, at: [b.g.position.x + (i - 1) * 0.42, 1.55 + (i === 1 ? 0.25 : 0), b.g.position.z + 0.15], t: n + i * 130, seed: i * 2 });
+    });
+  }
+  function stepBuds(now, anim) {
+    Object.keys(buds).forEach(function (k) {
+      var b = buds[k], s = anim ? now / 1000 + b.seed : 0, p = anim && b.hopT ? (now - b.hopT) / 700 : 1, joy = p < 1;
+      b.fig.position.y = (joy ? Math.abs(Math.sin(p * Math.PI * 2)) * (1 - p * 0.5) * 0.36 : 0) + (b.float ? 0.08 + Math.sin(s * 2) * 0.05 : 0);
+      if (b.swim) { var w = s * (joy ? 5 : 0.8); b.head.position.set(Math.cos(w) * 0.12, 0.92 + Math.sin(s * 1.7) * 0.035, Math.sin(w) * 0.12); b.head.rotation.y = -w; return; }
+      if (b.sway) { b.head.rotation.z = Math.sin(s * (joy ? 14 : 1.1)) * (joy ? 0.16 : 0.045); return; }
+      b.head.rotation.set(0, joy ? 0 : Math.sin(s * 0.45) * 0.32, Math.sin(s * (joy ? 9 : 0.8)) * (joy ? 0.16 : 0.06));
+      if (b.tail) b.tail.rotation.y = Math.sin(s * (joy ? 17 : b.id === 'shiba' ? 5.5 : 1.5)) * 0.32;
+    });
+  }
+  /* Things on the desk: at x1 (left corner) and x2 (between mouse and files), y = the table top. One mesh for each desk */
+  function paintDecor(p, style, x1, x2, y, z) {
+    var i;
+    if (style === 'cafe') {
+      paint(p, tube([[0.3, 0.17], [0.25, 0.175], [0, 0.13]]), '#d9774a', [x1, y, z - 0.05], 0, 1, 0.012); paint(p, 'can', '#6b4a33', [x1, y + 0.27, z - 0.05], 0, [0.155, 0.02, 0.155]);
+      for (i = 0; i < 9; i++) { var a = i * 40 * RAD, o = i % 3 ? 0.27 : 0.12, t = i % 3 ? 0.36 + (i % 2) * 0.12 : 0.6; paint(p, limb([[x1, y + 0.26, z - 0.05, 0.02], [x1 + Math.sin(a) * o * 0.5, y + 0.26 + t * 0.7, z - 0.05 + Math.cos(a) * o * 0.5, 0.062], [x1 + Math.sin(a) * o * 1.15, y + 0.26 + t, z - 0.05 + Math.cos(a) * o * 1.15, 0.008]], 6, 2), i % 2 ? '#34a35a' : '#4fc074', 0, 0, 1, 0.009); }
+      paint(p, 'can', '#ffffff', [x2, y + 0.015, z + 0.1], 0, [0.2, 0.03, 0.2], 0.008); paint(p, 'can', '#ffffff', [x2, y + 0.12, z + 0.1], 0, [0.11, 0.18, 0.11], 0.01); paint(p, 'can', '#6b3f1d', [x2, y + 0.212, z + 0.1], 0, [0.092, 0.01, 0.092]); paint(p, 'ring', '#ffffff', [x2 + 0.13, y + 0.12, z + 0.1], 0, [0.055, 0.06, 0.1], 0.007);
+    } else if (style === 'data') {
+      paint(p, 'box', '#94a3b8', [x1, y + 0.1, z - 0.1], [24, 0, 0], [0.12, 0.26, 0.03], 0.008); paint(p, 'box', '#1b2233', [x1, y + 0.27, z], [-16, 0, 0], [0.66, 0.46, 0.035], 0.012); paint(p, 'box', '#0b3b66', [x1, y + 0.272, z + 0.021], [-16, 0, 0], [0.6, 0.4, 0.01]);
+      [0.12, 0.2, 0.15, 0.28].forEach(function (h, n) { paint(p, 'box', ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa'][n], [x1 - 0.2 + n * 0.13, y + 0.115 + h / 2, z + 0.074 - h * 0.14], [-16, 0, 0], [0.085, h, 0.012]); });
+      paint(p, 'can', '#475569', [x2, y + 0.03, z + 0.02], 0, [0.11, 0.06, 0.11], 0.009); [['#22c55e', 0.12], ['#fbbf24', 0.23], ['#ef4444', 0.34]].forEach(function (c) { paint(p, 'can', c[0], [x2, y + c[1], z + 0.02], 0, [0.075, 0.1, 0.075], 0.009); }); paint(p, 'dome', '#cbd5e1', [x2, y + 0.39, z + 0.02], 0, [0.075, 0.05, 0.075], 0.008);
+    } else if (style === 'qc') {
+      paint(p, 'box', '#475569', [x1, y + 0.035, z], 0, [0.5, 0.07, 0.36], 0.011); paint(p, 'can', '#94a3b8', [x1 - 0.16, y + 0.32, z - 0.06], 0, [0.026, 0.56, 0.026], 0.007); paint(p, 'box', '#94a3b8', [x1 - 0.06, y + 0.5, z - 0.06], 0, [0.26, 0.045, 0.045], 0.007);
+      paint(p, 'can', '#334155', [x1 + 0.08, y + 0.44, z - 0.02], [90, 0, 0], [0.14, 0.06, 0.14], 0.01); paint(p, 'can', '#ffffff', [x1 + 0.08, y + 0.44, z + 0.014], [90, 0, 0], [0.115, 0.01, 0.115]); paint(p, 'box', '#dc2626', [x1 + 0.105, y + 0.475, z + 0.024], [0, 0, -36], [0.012, 0.09, 0.006]); paint(p, 'can', '#cbd5e1', [x1 + 0.08, y + 0.23, z - 0.02], 0, [0.014, 0.16, 0.014]);
+      paint(p, 'can', '#f59e0b', [x1 + 0.08, y + 0.1, z - 0.02], 0, [0.08, 0.06, 0.08], 0.009);
+      paint(p, 'box', '#0891b2', [x2, y + 0.04, z + 0.06], 0, [0.4, 0.08, 0.34], 0.011); paint(p, 'box', '#0b2a3a', [x2, y + 0.082, z + 0.06], 0, [0.34, 0.01, 0.28]); [[-0.1, -0.07], [0.02, -0.07], [-0.1, 0.06], [0.02, 0.06], [0.12, 0]].forEach(function (s) { paint(p, 'can', '#cbd5e1', [x2 + s[0], y + 0.12, z + 0.06 + s[1]], 0, [0.036, 0.08, 0.036], 0.006); paint(p, 'can', '#1e293b', [x2 + s[0], y + 0.17, z + 0.06 + s[1]], 0, [0.022, 0.04, 0.022]); });
+    }
+  }
+
+  /* The places of a desk that are really free of screens, keyboard, mouse and the stack of task files. low = only flat things, else the screen is hidden */
+  function deskSpots(ex) {
+    var o = {}, cw = ex ? 0.7 : 0.55, rd = ex ? 0.55 : 0.4625, y = ex ? 1.257 : 1.192;
+    function sq(r, c, low, dx, dz) { o[r * 8 + c] = { x: (c - 3.5) * cw + (dx || 0), z: (r - 1.5) * rd + (dz || 0), y: y, w: cw, d: rd, low: low, r: r, c: c }; }
+    if (ex) {
+      [2, 3].forEach(function (r) { sq(r, 0); sq(r, 1); sq(r, 2, 0, -0.03); }); sq(3, 5); [1, 2, 3, 4, 5].forEach(function (c) { sq(1, c, 1, 0, 0.03); });
+      [[-3.28, 1.42], [-2.35, 1.42], [-3.28, 1.96], [-2.35, 1.96]].forEach(function (p, i) { o[32 + i] = { x: p[0], z: p[1], y: y, w: 0.72, d: 0.5, r: 5 + (i >> 1), c: i % 2 - 0.5 }; });
+    } else {
+      [0, 1, 2, 3].forEach(function (r) { sq(r, 0, 0, -0.03); }); [2, 3].forEach(function (r) { sq(r, 1); sq(r, 5, 0, 0.08); }); [1, 2, 3, 4, 5].forEach(function (c) { sq(1, c, 1, 0, 0.03); });
+    }
+    var L = ex ? -4.62 : -3.12, R = ex ? 4 : 3.12;
+    [[L, -0.5], [L, 1.05], [L, 2.6], [R, -0.5], [R, 0.98], [2.9, 2.4]].forEach(function (p, i) { o[40 + i] = { x: p[0], z: p[1], y: 0, w: 1.2, d: 1.2, floor: 1, r: i % 3, c: i < 3 ? 0 : 1 }; });
+    return o;
+  }
+  /* The squares a thing needs at this place, or null when it does not go there */
+  function spotsFor(S, it, p, rot) {
+    var s = S[p]; if (!s || (it.at === 'floor') !== !!s.floor || (s.low && !it.low)) return null; if (!it.w) return [p];
+    var q = rot % 2 ? S[p + 8] : S[p + 1]; if (p >= 32) { if (rot % 2) return null; q = p % 2 ? null : S[p + 1]; } else if (!rot || rot === 2) { if (p % 8 === 7) q = null; }
+    if (!q || q.floor) return null; return [p, p >= 32 ? p + 1 : rot % 2 ? p + 8 : p + 1];
+  }
+  /* Which thing stands where. A friend beside the desk keeps place 45; only the pet cushion goes under it.
+     skip = index of the thing that is being moved */
+  function takenBy(S, list, pet, skip, id) {
+    var t = {}; if (pet && id !== 'bed') t[45] = 'pet';
+    list.forEach(function (a, i) { var it = itemOf(a[0]), q = i === skip || it.at === 'mat' ? null : spotsFor(S, it, a[1], a[2]); if (q) q.forEach(function (n) { t[n] = i; }); }); return t;
+  }
+  function canStand(S, list, pet, id, p, rot, skip) {
+    var it = itemOf(id); if (it.at === 'mat') return true;
+    var q = spotsFor(S, it, p, rot); if (!q) return false; var t = takenBy(S, list, pet, skip, id); return q.every(function (n) { return t[n] === undefined; });
+  }
+  var FIRST = { plant: [0, 16, 8], coffee: [29, 21, 24], lamp: [8, 0, 34, 33], photo: [25, 17], cup: [16, 17, 24], car: [13, 12, 11], vernier: [21, 11, 25], sign: [10, 11, 9], tree: [40, 43], light: [43, 40], drawer: [44, 41], shelf: [40, 43, 44], bed: [45, 42], flag: [43, 42, 40] };
+  function firstFree(S, list, pet, id, rot, skip) {
+    var all = (FIRST[id] || []).concat(Object.keys(S).map(Number)), i; if (itemOf(id).at === 'mat') return 0;
+    for (i = 0; i < all.length; i++) if (canStand(S, list, pet, id, all[i], rot, skip)) return all[i]; return -1;
+  }
+  /* A layout made at the other kind of desk, or before a friend moved in: what no longer fits goes to the next free place */
+  function fitDesk(list, ex, pet) {
+    var S = deskSpots(ex), out = [], late = [];
+    list.forEach(function (a) { if (canStand(S, out, pet, a[0], a[1], a[2], -1)) out.push(a.slice()); else late.push(a); });
+    late.forEach(function (a) { var r = a[2], p = firstFree(S, out, pet, a[0], r, -1); if (p < 0) p = firstFree(S, out, pet, a[0], r = 0, -1); if (p >= 0) out.push([a[0], p, r]); });
+    return out;
+  }
+  /* Middle of a thing in the desk's own coordinates */
+  function spotMid(S, a, ex) {
+    var it = itemOf(a[0]); if (it.at === 'mat') return ex ? { x: 0.17, y: 1.255, z: 0.43 } : { x: -0.17, y: 1.19, z: 0.43 };
+    var q = spotsFor(S, it, a[1], a[2]).map(function (n) { return S[n]; }), l = q[q.length - 1]; return { x: (q[0].x + l.x) / 2, y: q[0].y, z: (q[0].z + l.z) / 2 };
+  }
+
+  /* --- the 15 things. Origin = middle of the foot, front = +z. Painted once, then copied into the mesh of a desk --- */
+  function leafGeo(cuts) { /* heart shape with slits, seen from both sides; stalk at the origin, tip along +z, bent down a little */
+    var p = [0, 0.03, 0.42], n = [], idx = [], N = 28, i, up = [], dn;
+    for (i = 0; i <= N; i++) {
+      var a = -Math.PI + i / N * Math.PI * 2, r = 0.5 + 0.12 * Math.cos(a) - 0.2 * Math.pow(Math.max(0, -Math.cos(a)), 6), s = Math.abs(Math.sin(a)); if (cuts && i % 4 === 2 && s > 0.3) r *= 0.6;
+      p.push(Math.sin(a) * r * 0.86, 0.02 - 0.16 * Math.sin(a) * Math.sin(a) * r, 0.42 + Math.cos(a) * r);
+    }
+    for (i = 1; i <= N; i++) up.push(0, i, i + 1);
+    dn = p.length / 3; p = p.concat(p.map(function (v, k) { return k % 3 === 1 ? v - 0.015 : v; }));
+    for (i = 0; i < up.length; i += 3) idx.push(up[i], up[i + 1], up[i + 2]); for (i = 0; i < up.length; i += 3) idx.push(dn + up[i], dn + up[i + 2], dn + up[i + 1]);
+    return makeGeo(p, null, idx);
+  }
+  var thingPens = {}, leafG = {};
+  function leaf(p, col, at, rot, size, cuts) { var k = cuts ? 'c' : 'p'; paint(p, leafG[k] || (leafG[k] = leafGeo(cuts)), col, at, rot, size, 0); }
+  function rgbCol(k) { return '#' + new T.Color().setHSL((k % 1 + 1) % 1, 0.95, 0.56).getHexString(); }
+  var THING = {
+    mat: function (p) {
+      paint(p, 'box', '#343c7a', [0, 0.006, 0], 0, [1.86, 0.012, 0.72]); var n = 14, i, w = 1.86 / n;
+      for (i = 0; i < n; i++) [-1, 1].forEach(function (s) { paint(p, 'box', rgbCol(i / n * 0.85 + (s > 0 ? 0.1 : 0)), [(i + 0.5) * w - 0.93, 0.01, s * 0.36], 0, [w, 0.02, 0.028]); });
+      [-1, 1].forEach(function (s) { for (i = 0; i < 4; i++) paint(p, 'box', rgbCol(s > 0 ? 0.88 + i * 0.03 : 0.02 + i * 0.02), [s * 0.93, 0.01, (i - 1.5) * 0.18], 0, [0.028, 0.02, 0.18]); });
+      for (i = 0; i < 40; i++) paint(p, 'box', rgbCol((i % 10) / 10 * 0.85 + (i / 10 | 0) * 0.06), [-0.175 + (i % 10 - 4.5) * 0.112, 0.062, -0.01 + ((i / 10 | 0) - 1.5) * 0.092], 0, [0.088, 0.016, 0.068]); /* lit keys on the keyboard of the desk */
+    },
+    plant: function (p) {
+      paint(p, tube([[0.25, 0.17], [0.21, 0.175], [0.2, 0.155], [0, 0.12]]), '#f5f0e6', 0, 0, 1, 0.012); paint(p, 'can', '#6b4a33', [0, 0.225, 0], 0, [0.15, 0.02, 0.15]);
+      [[0, 0.24, 0.3], [62, 0.2, 0.25], [128, 0.21, 0.27], [190, 0.17, 0.33], [246, 0.22, 0.26], [306, 0.19, 0.24], [20, 0.06, 0.44], [200, 0.05, 0.42]].forEach(function (l, i) {
+        var s = Math.sin(l[0] * RAD), c = Math.cos(l[0] * RAD), y = 0.22 + l[2]; paint(p, limb([[0, 0.22, 0, 0.014], [s * l[1] * 0.35, 0.22 + l[2] * 0.7, c * l[1] * 0.35, 0.011], [s * l[1] * 0.75, y, c * l[1] * 0.75, 0.009]], 5, 2), '#4d8b45');
+        leaf(p, i % 3 === 1 ? '#3f9d58' : i % 3 ? '#2f8a4c' : '#55b36a', [s * l[1] * 0.72, y, c * l[1] * 0.72], [i > 5 ? 4 : 24, l[0], 0], 0.255, true);
+      });
+    },
+    coffee: function (p) {
+      paint(p, 'can', '#d8b98f', [0, 0.012, 0], 0, [0.18, 0.024, 0.18], 0.008);
+      paint(p, tube([[0.43, 0.145], [0.36, 0.137], [0.28, 0.128], [0.2, 0.119], [0.12, 0.11], [0.025, 0.1]]), function (y) { return lin(mixHex('#6b3a1c', '#f0dcc0', Math.max(0, Math.min(1, (y - 0.08) / 0.24)))); }, 0, 0, 1, 0.012);
+      paint(p, 'can', '#f7ead6', [0, 0.425, 0], 0, [0.138, 0.012, 0.138]); [[-0.05, 0.03, 20], [0.055, -0.03, 50], [0.01, 0.075, -15]].forEach(function (b) { paint(p, 'box', '#e2f4ff', [b[0], 0.44, b[1]], [12, b[2], 8], 0.075, 0.006); });
+      paint(p, 'can', '#ffffff', [0.045, 0.52, -0.05], [-10, 0, -10], [0.014, 0.36, 0.014], 0.006); paint(p, tube([[0.27, 0.1285], [0.15, 0.1145]], { lift: 0.006 }), '#4f46e5');
+      paint(p, 'disc', '#ffffff', [0, 0.21, 0.129], [-8, 0, 0], [0.04, 0.04, 1]);
+    },
+    car: function (p) {
+      var r = '#e23b4e';
+      paint(p, 'box', '#c9d3e4', [0, 0.012, 0], 0, [0.5, 0.024, 0.3], 0.008);
+      paint(p, 'orb', r, [0, 0.105, 0], 0, [0.225, 0.062, 0.1], 0.01); paint(p, 'box', r, [0, 0.092, 0], 0, [0.35, 0.055, 0.19]); paint(p, 'dome', '#1e293b', [-0.015, 0.135, 0], 0, [0.135, 0.085, 0.082], 0.009); paint(p, 'dome', r, [-0.02, 0.183, 0], 0, [0.085, 0.045, 0.06]);
+      [-1, 1].forEach(function (s) {
+        [-0.125, 0.125].forEach(function (x) { paint(p, 'can', '#1b2233', [x, 0.068, s * 0.095], [90, 0, 0], [0.046, 0.036, 0.046], 0.006); paint(p, 'can', '#dbe4f0', [x, 0.068, s * 0.115], [90, 0, 0], [0.026, 0.006, 0.026]); });
+        paint(p, 'bead', '#fff7c2', [0.205, 0.112, s * 0.05], 0, [0.018, 0.014, 0.024]);
+      });
+      paint(p, 'box', '#ffe1e5', [-0.212, 0.115, 0], 0, [0.014, 0.014, 0.13]); paint(p, 'box', '#22c55e', [-0.13, 0.026, 0.151], 0, [0.12, 0.018, 0.004]);
+    },
+    vernier: function (p) {
+      paint(p, 'box', '#8b5a2f', [0, 0.02, 0], 0, [0.48, 0.04, 0.24], 0.01); [-0.15, 0.15].forEach(function (x) { paint(p, 'box', '#a8713f', [x, 0.085, -0.03], [-22, 0, 0], [0.035, 0.12, 0.05], 0.007); });
+      var g = newPen(), i; /* the tool itself, flat in x/y, then leaned on the stand */
+      paint(g, 'box', '#cfd8e6', [0.03, 0, 0], 0, [0.52, 0.042, 0.016], 0.007); paint(g, 'box', '#cfd8e6', [-0.215, -0.065, 0], 0, [0.035, 0.12, 0.016], 0.007); paint(g, 'box', '#cfd8e6', [-0.21, 0.04, 0], [0, 0, 12], [0.02, 0.07, 0.014], 0.006);
+      paint(g, 'box', '#aab7cb', [-0.135, -0.06, 0.004], 0, [0.035, 0.11, 0.018], 0.007); paint(g, 'box', '#334155', [-0.045, 0.004, 0.016], 0, [0.19, 0.092, 0.03], 0.008); paint(g, 'box', '#c9f2dd', [-0.06, 0.012, 0.033], 0, [0.11, 0.045, 0.004]);
+      paint(g, 'box', '#0f172a', [-0.075, 0.012, 0.036], 0, [0.012, 0.03, 0.002]); paint(g, 'box', '#0f172a', [-0.045, 0.012, 0.036], 0, [0.018, 0.03, 0.002]); paint(g, 'bead', '#ef4444', [0.026, 0.02, 0.034], 0, 0.011); paint(g, 'bead', '#fbbf24', [0.026, -0.012, 0.034], 0, 0.011);
+      for (i = 0; i < 8; i++) paint(g, 'box', '#475569', [0.08 + i * 0.026, 0.008, 0.009], 0, [0.003, i % 4 ? 0.014 : 0.024, 0.002]); paint(g, 'can', '#64748b', [0.03, -0.055, 0.006], [90, 0, 0], [0.022, 0.02, 0.022], 0.005);
+      stamp(p, g, 0, 0.175, 0.005, 0, -22);
+    },
+    photo: function (p) {
+      var g = newPen(); paint(g, 'box', '#a8713f', [0, 0, 0], 0, [0.46, 0.36, 0.035], 0.011); paint(g, 'box', '#fffdf7', [0, 0, 0.016], 0, [0.4, 0.3, 0.012]); paint(g, 'box', '#9bd8f6', [0, 0.02, 0.021], 0, [0.33, 0.21, 0.01]);
+      paint(g, 'disc', '#ffd257', [0.09, 0.075, 0.0275], 0, [0.032, 0.032, 1]); [[-0.06, 0.1, '#5b9bd0'], [0.07, 0.07, '#7db4dc']].forEach(function (m) { paint(g, new T.CylinderGeometry(0, 1, 1, 4, 1), m[2], [m[0], -0.065 + m[1] / 2, 0.022], 0, [0.12, m[1], 0.012]); });
+      paint(g, 'box', '#59b56c', [0, -0.07, 0.024], 0, [0.33, 0.035, 0.012]); [[-0.055, '#4f46e5'], [0, '#ef6f5a'], [0.055, '#f2b134']].forEach(function (q) { paint(g, 'bead', '#3a2a22', [q[0], -0.012, 0.034], 0, [0.017, 0.018, 0.008]); paint(g, 'bead', q[1], [q[0], -0.055, 0.034], 0, [0.021, 0.028, 0.008]); });
+      stamp(p, g, 0, 0.19, 0.02, 0, -12); paint(p, 'box', '#8b5a2f', [0, 0.13, -0.1], [18, 0, 0], [0.1, 0.27, 0.02], 0.007);
+    },
+    cup: function (p) {
+      var au = '#f6bd2b'; paint(p, 'box', '#3b2a4d', [0, 0.045, 0], 0, [0.26, 0.09, 0.22], 0.01); paint(p, 'box', '#fde9ab', [0, 0.048, 0.112], 0, [0.15, 0.045, 0.006]);
+      paint(p, tube([[0.46, 0.15], [0.44, 0.146], [0.36, 0.135], [0.29, 0.1], [0.24, 0.05], [0.2, 0.026], [0.14, 0.026], [0.115, 0.06], [0.09, 0.085]]), au, 0, 0, 1, 0.011); paint(p, 'can', '#c98f12', [0, 0.452, 0], 0, [0.13, 0.012, 0.13]);
+      [-1, 1].forEach(function (s) { paint(p, limb([[s * 0.135, 0.42, 0, 0.016], [s * 0.225, 0.41, 0, 0.017], [s * 0.22, 0.31, 0, 0.017], [s * 0.1, 0.27, 0, 0.014]], 7, 3), au, 0, 0, 1, 0.008); });
+      var st = new T.CylinderGeometry(1, 1, 1, 5); paint(p, st, '#ffffff', [0, 0.37, 0.134], [82, 0, 0], [0.048, 0.012, 0.048]);
+    },
+    lamp: function (p) {
+      paint(p, 'can', '#4f46e5', [0, 0.025, 0], 0, [0.15, 0.05, 0.15], 0.011); paint(p, limb([[0, 0.04, 0, 0.02], [-0.1, 0.42, -0.04, 0.02]], 7), '#c7d2fe', 0, 0, 1, 0.008); paint(p, limb([[-0.1, 0.42, -0.04, 0.02], [0.06, 0.8, 0.02, 0.02]], 7), '#c7d2fe', 0, 0, 1, 0.008);
+      paint(p, 'ball', '#4f46e5', [-0.1, 0.42, -0.04], 0, 0.036, 0.008); var g = newPen(); paint(g, tube([[0.1, 0.045], [0.06, 0.06], [-0.1, 0.17], [-0.12, 0.172]]), '#4f46e5', 0, 0, 1, 0.011); paint(g, 'can', '#fff3b0', [0, -0.112, 0], 0, [0.158, 0.012, 0.158]); paint(g, 'ball', '#ffffff', [0, -0.12, 0], 0, [0.06, 0.05, 0.06]);
+      stamp(p, g, 0.085, 0.8, 0.045, 0, -22);
+    },
+    sign: function (p) { paint(p, 'box', '#a8713f', [0, 0.025, 0], 0, [0.94, 0.05, 0.17], 0.01); paint(p, 'box', '#c98d52', [0, 0.155, -0.012], [-10, 0, 0], [0.98, 0.25, 0.035], 0.012); },
+    tree: function (p) {
+      paint(p, tube([[0.62, 0.42], [0.55, 0.43], [0.53, 0.39], [0, 0.29]]), '#e9e2d3', 0, 0, 1, 0.016); paint(p, 'can', '#5a3f2c', [0, 0.57, 0], 0, [0.385, 0.03, 0.385]); paint(p, limb([[0, 0.55, 0, 0.055], [0.05, 1.1, 0.02, 0.05], [-0.02, 1.7, -0.02, 0.04], [0.02, 2.2, 0, 0.022]], 8, 2), '#8a6243', 0, 0, 1, 0.012);
+      for (var i = 0; i < 17; i++) { var a = i * 137.5, k = i / 16, y = 1.02 + k * 1.2, o = 0.06; leaf(p, ['#2f8a4c', '#43a35f', '#267a43'][i % 3], [Math.sin(a * RAD) * o, y, Math.cos(a * RAD) * o], [18 - k * 62, a, 0], [0.62 - k * 0.16, 0.6, 0.66 - k * 0.12], false); }
+    },
+    light: function (p) {
+      paint(p, 'can', '#475569', [0, 0.03, 0], 0, [0.32, 0.06, 0.32], 0.014); paint(p, 'can', '#94a3b8', [0, 1.05, 0], 0, [0.03, 2.05, 0.03], 0.01);
+      paint(p, tube([[2.45, 0.26], [1.92, 0.42]]), function (y) { return lin(mixHex('#ffe9a8', '#fffbe8', Math.max(0, Math.min(1, (y - 1.9) / 0.5)))); }, 0, 0, 1, 0.016); paint(p, 'can', '#fff8d8', [0, 2.44, 0], 0, [0.25, 0.012, 0.25]); paint(p, 'can', '#ffe28a', [0, 1.93, 0], 0, [0.4, 0.012, 0.4]); paint(p, 'can', '#cbd5e1', [0.24, 1.76, 0.1], 0, [0.008, 0.32, 0.008]); paint(p, 'bead', '#f59e0b', [0.24, 1.6, 0.1], 0, 0.03, 0.007);
+    },
+    drawer: function (p) {
+      paint(p, 'box', '#e6d3b3', [0, 0.62, 0], 0, [0.98, 1.12, 0.78], 0.016); [[-0.4, -0.3], [0.4, -0.3], [-0.4, 0.3], [0.4, 0.3]].forEach(function (l) { paint(p, 'can', '#8b5a2f', [l[0], 0.04, l[1]], 0, [0.04, 0.09, 0.04]); });
+      ['#6366f1', '#fffaf0', '#6366f1'].forEach(function (c, i) { paint(p, 'box', c, [0, 0.27 + i * 0.35, 0.395], 0, [0.87, 0.31, 0.03], 0.008); paint(p, 'box', '#f2b134', [0, 0.3 + i * 0.35, 0.42], 0, [0.24, 0.035, 0.03], 0.006); });
+      [['#0ea5e9', 0.62, 4], ['#f43f5e', 0.54, -7], ['#22c55e', 0.48, 10]].forEach(function (b, i) { paint(p, 'box', b[0], [-0.1, 1.215 + i * 0.075, 0], [0, b[2], 0], [b[1], 0.07, 0.42], 0.01); paint(p, 'box', '#fffdf5', [-0.1, 1.215 + i * 0.075, 0.012], [0, b[2], 0], [b[1] - 0.04, 0.045, 0.42]); });
+    },
+    shelf: function (p) {
+      var w = '#b9814d', C = ['#4f46e5', '#ef6f5a', '#0ea5e9', '#f2b134', '#22a06b', '#a855f7', '#f8fafc', '#e2466b'], r, i, k = 0;
+      [-0.56, 0.56].forEach(function (x) { paint(p, 'box', w, [x, 1.1, 0], 0, [0.06, 2.2, 0.46], 0.013); }); paint(p, 'box', '#8f6036', [0, 1.1, -0.21], 0, [1.1, 2.16, 0.03]); [0.07, 0.62, 1.16, 1.7, 2.18].forEach(function (y) { paint(p, 'box', w, [0, y, 0], 0, [1.1, 0.055, 0.45], 0.011); });
+      for (r = 0; r < 4; r++) { var x = -0.48, y0 = 0.1 + r * 0.545; for (i = 0; i < 7; i++) { var bw = 0.075 + (k * 7 % 5) * 0.013, h = 0.31 + (k * 5 % 4) * 0.032; if (r === 2 && i > 3) break; if (r === 1 && i === 0) { x += 0.3; } paint(p, 'box', C[(k * 3 + r) % 8], [x + bw / 2, y0 + h / 2, 0.02], r === 0 && i === 6 ? [0, 0, 10] : 0, [bw, h, 0.3], 0.008); paint(p, 'box', '#fff8e7', [x + bw / 2, y0 + h * 0.72, 0.172], 0, [bw * 0.6, 0.035, 0.004]); x += bw + 0.022; k++; } }
+      paint(p, 'orb', '#f59e0b', [-0.34, 0.78, 0.03], 0, [0.11, 0.12, 0.11], 0.01); paint(p, tube([[0.2, 0.1], [0, 0.075]]), '#f5f0e6', [0.27, 1.19, 0.04], 0, 1, 0.009); for (i = 0; i < 7; i++) leaf(p, i % 2 ? '#43a35f' : '#2f8a4c', [0.27, 1.38, 0.04], [i % 2 ? -34 : -4, i * 51, 0], 0.17, false);
+    },
+    bed: function (p) {
+      paint(p, 'dome', '#fde7ef', [0, 0.03, 0], 0, [0.55, 0.11, 0.47]); paint(p, 'ring', '#f58fb0', [0, 0.13, 0], [90, 0, 0], [0.56, 0.48, 0.92], 0.014); paint(p, 'can', '#f58fb0', [0, 0.04, 0], 0, [0.58, 0.08, 0.5], 0.012);
+      paint(p, 'disc', '#e8608c', [0, 0.143, 0.02], [-90, 0, 0], [0.09, 0.075, 1]); [[-0.11, -0.05], [-0.04, -0.11], [0.04, -0.11], [0.11, -0.05]].forEach(function (d) { paint(p, 'disc', '#e8608c', [d[0], 0.143, d[1]], [-90, 0, 0], [0.036, 0.042, 1]); });
+    },
+    flag: function (p) {
+      paint(p, 'can', '#475569', [0, 0.04, 0], 0, [0.3, 0.08, 0.3], 0.014); paint(p, 'can', '#cbd5e1', [-0.42, 1.32, 0], 0, [0.026, 2.56, 0.026], 0.01); paint(p, 'box', '#475569', [-0.21, 0.07, 0], 0, [0.46, 0.05, 0.08]); paint(p, 'ball', '#f6bd2b', [-0.42, 2.62, 0], 0, 0.055, 0.01);
+      var P = [], N = 10, i, idx = [], z = function (u) { return Math.sin(u * 5.2) * 0.055 * u; }; [0.018, -0.018].forEach(function (o) { for (i = 0; i <= N; i++) { var u = i / N; P.push(-0.4 + u * 1.02, 2.5, z(u) + o, -0.4 + u * 1.02, 1.74, z(u) + o); } });
+      for (i = 0; i < N; i++) { var a = i * 2, b = a + 2 * (N + 1); idx.push(a, a + 1, a + 3, a, a + 3, a + 2, b, b + 3, b + 1, b, b + 2, b + 3); } paint(p, makeGeo(P, null, idx), '#4f46e5', 0, 0, 1, 0.012);
+      [1, -1].forEach(function (s) { [['Q', -0.17], ['E', 0.19]].forEach(function (L) { GLYPH[L[0]].forEach(function (row, r) { row.split('').forEach(function (c, k) { if (c !== '#') return; var x = s * (L[1] + (k - row.length / 2 + 0.5) * 0.074) + 0.09; paint(p, 'box', '#ffffff', [x, 2.29 - r * 0.074, z((x + 0.4) / 1.02) + s * 0.022], 0, [0.076, 0.076, 0.012]); }); }); }); });
+    }
+  };
+  /* Copies a painted thing: ry = turn in degrees, rx = lean */
+  function stamp(to, from, x, y, z, ry, rx) {
+    var cy = Math.cos((ry || 0) * RAD), sy = Math.sin((ry || 0) * RAD), cx = Math.cos((rx || 0) * RAD), sx = Math.sin((rx || 0) * RAD), base = to.p.length / 3, i, P = from.p, N = from.n;
+    for (i = 0; i < P.length; i += 3) {
+      var b = P[i + 1] * cx - P[i + 2] * sx, c = P[i + 1] * sx + P[i + 2] * cx, d = N[i + 1] * cx - N[i + 2] * sx, e = N[i + 1] * sx + N[i + 2] * cx;
+      to.p.push(P[i] * cy + c * sy + x, b + y, c * cy - P[i] * sy + z); to.n.push(N[i] * cy + e * sy, d, e * cy - N[i] * sy);
+    }
+    for (i = 0; i < from.c.length; i++) to.c.push(from.c[i]); for (i = 0; i < from.i.length; i++) to.i.push(base + from.i[i]);
+  }
+  function thingPen(id) { if (!thingPens[id]) { var p = newPen(); THING[id](p); thingPens[id] = p; } return thingPens[id]; }
+  function thingTop(id) { var P = thingPen(id), m = P.top, i; if (!m) { for (m = 0, i = 1; i < P.p.length; i += 3) m = Math.max(m, P.p[i]); P.top = m; } return m; }
+  function mottoMesh(txt) {
+    var cv = D.createElement('canvas'), c = cv.getContext('2d'), f = 92; cv.width = 512; cv.height = 128; txt = txt || MOTTO0;
+    c.fillStyle = '#fffaf0'; c.fillRect(0, 0, 512, 128); c.strokeStyle = '#d6a566'; c.lineWidth = 8; c.strokeRect(9, 9, 494, 110); c.fillStyle = '#312e81'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    do { f -= 3; c.font = '800 ' + f + 'px "Segoe UI","Leelawadee UI","Noto Sans Thai",sans-serif'; } while (f > 24 && c.measureText(txt).width > 456); c.fillText(txt, 256, 70);
+    var m = new T.Mesh(new T.PlaneGeometry(0.92, 0.215), new T.MeshBasicMaterial({ map: mkTex(cv, 0, 0, true), toneMapped: false })); m.rotation.order = 'YXZ'; return m;
+  }
+  function paintDesk(dm, list, motto) {
+    var ex = dm.slot.isExec, S = deskSpots(ex), p = newPen();
+    list.forEach(function (a) {
+      var c = spotMid(S, a, ex); stamp(p, thingPen(a[0]), c.x, c.y, c.z, a[2] * 90);
+      if (a[0] === 'sign') { var t = mottoMesh(motto), w = a[2] * Math.PI / 2, o = 0.0085; t.rotation.set(-10 * RAD, w, 0); t.position.set(c.x + Math.sin(w) * o, c.y + 0.158, c.z + Math.cos(w) * o); dm.decorGroup.add(t); }
+    });
+    penMesh(p, dm.decorGroup, true);
+  }
+  /* What stands on the desk of a person: the own layout, or null for a ready-made set */
+  function deskOf(k) {
+    if (dress && dress.build && dress.key === k) return dress.desk;
+    var a = looks[k] && looks[k].desk || null, b = myPref.deskKey === k ? myPref.desk : null; return a && b ? (b.ts > a.ts ? b : a) : a || b;
+  }
+
+  /* --- arranging: the same screen as the mirror (dress.build), seen from above --- */
+  var BD_TABS = [{ id: 'top', ico: '🖥️', t: 'บนโต๊ะ' }, { id: 'floor', ico: '🪴', t: 'รอบโต๊ะ' }, { id: 'set', ico: '🎁', t: 'ชุดสำเร็จ' }], gridG = null, bdRay = null;
+  function bdPet() { return !!(dress && dress.av.buddy && dress.av.buddy !== 'none'); }
+  function bdNew(me) {
+    var d = dress, o = deskOf0(d.key), ex = d.slot.isExec; d.S = deskSpots(ex);
+    d.desk = { ts: o ? o.ts : 0, on: !!(o && o.on), it: fitDesk(o ? o.it : [], ex, bdPet()), m: o ? o.m : '' }; d.baseDesk = JSON.stringify(d.desk); d.sel = -1; d.grab = -1; d.hist = []; d.tab = 'top'; d.view = 'top'; d.hid = [];
+    deskMeshes[d.key].group.traverse(function (n) { if (n.isSprite && n.visible) { n.visible = false; d.hid.push(n); } }); /* the name sign would cover the desk */
+  }
+  function deskOf0(k) { var d = dress, o; dress = null; o = deskOf(k); dress = d; return o; }
+  function bdEnd(d) { d.hid.forEach(function (n) { n.visible = true; }); if (gridG) { scene.remove(gridG); disposeObj3D(gridG); gridG = null; } }
+  function bdKeep() { var d = dress; d.hist.push(JSON.stringify([d.desk, d.av.deskStyle])); if (d.hist.length > 40) d.hist.shift(); }
+  function bdUndo() { var d = dress, o = d.hist.pop(); if (!o) return; o = JSON.parse(o); d.desk = o[0]; d.av.deskStyle = o[1]; d.sel = -1; bdShow(); }
+  function bdShow(quiet) { /* after every change: the desk, the squares, the panel */
+    var d = dress, me = meA(); if (me) redress(me); bdGrid(); if (d.ask) { d.ask = false; drFoot(); } if (!quiet) { drSync(); bdTools(); }
+  }
+  function bdAdd(id) {
+    var d = dress, i = -1, p; if (d.desk.on) d.desk.it.forEach(function (a, n) { if (a[0] === id) i = n; });
+    if (i >= 0) { d.sel = i; bdShow(); return; }
+    var was = d.desk.on; if (!was) d.desk.it.forEach(function (a, n) { if (a[0] === id) i = n; });
+    p = i >= 0 ? 0 : firstFree(d.S, d.desk.it, bdPet(), id, 0, -1); if (p < 0) { say('ที่เต็มแล้ว เก็บของบางชิ้นก่อน แล้วค่อยวางชิ้นนี้'); return; }
+    bdKeep(); if (i < 0) { i = d.desk.it.length; d.desk.it.push([id, p, 0]); } d.desk.on = true; d.sel = i; bdShow(); if (id === 'sign') { var m = q('#viewVOffice #voMotto'); if (m) m.scrollIntoView({ block: 'nearest' }); }
+  }
+  function bdMove(i, p, held) { /* held = the finger is still down: one step back for the whole way */
+    var d = dress, a = d.desk.it[i]; if (!a || a[1] === p || itemOf(a[0]).at === 'mat') return false; if (itemOf(a[0]).w && !canStand(d.S, d.desk.it, bdPet(), a[0], p, a[2], i)) { var q0 = a[2] % 2 ? p - 8 : p - 1; if (q0 === a[1] || !canStand(d.S, d.desk.it, bdPet(), a[0], q0, a[2], i)) return false; p = q0; }
+    if (!canStand(d.S, d.desk.it, bdPet(), a[0], p, a[2], i)) return false; if (!held || !d.moved) bdKeep(); d.moved = true; a[1] = p; bdShow(held); return true;
+  }
+  function bdTurn() {
+    var d = dress, a = d.desk.on && d.desk.it[d.sel], r, p; if (!a || itemOf(a[0]).at === 'mat') return; r = (a[2] + 1) % 4; p = a[1];
+    if (!canStand(d.S, d.desk.it, bdPet(), a[0], p, r, d.sel)) p = [p, p - 8, p - 1, p + 1].filter(function (n) { return canStand(d.S, d.desk.it, bdPet(), a[0], n, r, d.sel); })[0];
+    if (p == null) { r = (a[2] + 2) % 4; p = a[1]; } /* no room across: turn it round */
+    bdKeep(); a[1] = p; a[2] = r; bdShow();
+  }
+  function bdDrop() { var d = dress; if (!d.desk.on || !d.desk.it[d.sel]) return; bdKeep(); d.desk.it.splice(d.sel, 1); d.sel = -1; bdShow(); }
+  function bdStep(dx, dz) { /* arrow keys: the nearest free place in that direction */
+    var d = dress, a = d.desk.on && d.desk.it[d.sel], best = -1, bs = 1e9; if (!a || itemOf(a[0]).at === 'mat') return; var c = d.S[a[1]];
+    Object.keys(d.S).map(Number).forEach(function (n) { var s = d.S[n], fx = (s.x - c.x) * dx + (s.z - c.z) * dz, sd = Math.abs((s.x - c.x) * dz) + Math.abs((s.z - c.z) * dx); if (n === a[1] || fx < 0.12 || sd > fx * 2.4 || !canStand(d.S, d.desk.it, bdPet(), a[0], n, a[2], d.sel)) return; if (fx + sd * 1.6 < bs) { bs = fx + sd * 1.6; best = n; } });
+    if (best >= 0) bdMove(d.sel, best);
+  }
+  /* The glowing squares: free = blue, the picked thing = yellow, in use = faint. Two meshes for all of them */
+  function bdGrid() {
+    var d = dress, s = d.slot, sel = d.desk.on ? d.desk.it[d.sel] : null, F = [[], []], C = [[], []], list = d.desk.on ? d.desk.it : [], floor = d.tab === 'floor', id = sel && sel[0], t = takenBy(d.S, list, bdPet(), -1, id), mine = sel && itemOf(id).at !== 'mat' ? spotsFor(d.S, itemOf(id), sel[1], sel[2]) : [];
+    if (gridG) { scene.remove(gridG); disposeObj3D(gridG); gridG = null; } if (d.tab === 'set') return;
+    function quad(k, x0, x1, z0, z1, y, c) { F[k].push(x0, y, z1, x1, y, z1, x1, y, z0, x0, y, z1, x1, y, z0, x0, y, z0); for (var n = 0; n < 6; n++) C[k].push(c[0], c[1], c[2]); }
+    Object.keys(d.S).map(Number).forEach(function (n) {
+      var c = d.S[n]; if (!!c.floor !== floor) return; var on = (mine || []).indexOf(n) >= 0, full = !on && t[n] !== undefined, no = !on && !full && sel && itemOf(id).at !== 'mat' && (c.low && !itemOf(id).low), k = lin(on ? '#facc15' : full || no ? '#94a3b8' : '#38bdf8'), w = c.w / 2 - 0.025, h = c.d / 2 - 0.025, b = floor ? 0.045 : 0.022, y = c.y + (floor ? 0.035 : 0.022);
+      quad(0, c.x - w, c.x + w, c.z - h, c.z + h, y, k); quad(1, c.x - w, c.x + w, c.z - h, c.z - h + b, y + 0.002, k); quad(1, c.x - w, c.x + w, c.z + h - b, c.z + h, y + 0.002, k); quad(1, c.x - w, c.x - w + b, c.z - h, c.z + h, y + 0.002, k); quad(1, c.x + w - b, c.x + w, c.z - h, c.z + h, y + 0.002, k);
+    });
+    gridG = new T.Group(); [0.3, 0.95].forEach(function (o, k) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(F[k], 3)); g.setAttribute('color', new T.Float32BufferAttribute(C[k], 3)); gridG.add(new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: o, depthWrite: false, toneMapped: false }))); });
+    gridG.position.set(s.x, 0.22, s.z); scene.add(gridG);
+  }
+  function bdPoint(e) { /* the pointer in the desk's own coordinates */
+    var r = q('#viewVOffice .vo-cv').getBoundingClientRect(); raycaster.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), camera);
+    if (!bdRay) bdRay = new T.Ray(); bdRay.copy(raycaster.ray); bdRay.origin.sub(_v3Tmp.set(dress.slot.x, 0.22, dress.slot.z)); return bdRay;
+  }
+  function bdHit(e) { /* the thing under the pointer; small things get a finger-wide edge */
+    var d = dress, R = bdPoint(e), best = -1, bd = 1e9, b = new T.Box3(), v = new T.Vector3(); if (!d.desk.on || d.tab === 'set') return -1;
+    d.desk.it.forEach(function (a, i) {
+      var it = itemOf(a[0]); if ((it.at === 'floor') !== (d.tab === 'floor')) return; var c = spotMid(d.S, a, d.slot.isExec), w = it.at === 'mat' ? 0.95 : it.at === 'floor' ? 0.55 : it.w ? 0.5 : 0.22, h = it.at === 'mat' ? 0.38 : it.at === 'floor' ? 0.5 : it.w ? 0.14 : 0.2; if (a[2] % 2) { var x = w; w = h; h = x; }
+      b.min.set(c.x - w, c.y, c.z - h); b.max.set(c.x + w, c.y + Math.max(0.03, thingTop(a[0])), c.z + h); if (!R.intersectBox(b, v)) return; var l = v.distanceTo(R.origin) + (it.at === 'mat' ? 50 : 0); if (l < bd) { bd = l; best = i; }
+    }); return best;
+  }
+  function bdSpot(e) { /* the square under the pointer */
+    var d = dress, R = bdPoint(e), fl = d.tab === 'floor', y = fl ? 0 : d.S[Object.keys(d.S)[0]].y, k = (y - R.origin.y) / R.direction.y, x = R.origin.x + R.direction.x * k, z = R.origin.z + R.direction.z * k, best = -1, bs = 1; if (k <= 0 || d.tab === 'set') return -1;
+    Object.keys(d.S).map(Number).forEach(function (n) { var s = d.S[n]; if (!!s.floor !== fl) return; var u = Math.max(Math.abs(x - s.x) / (s.w * 0.62), Math.abs(z - s.z) / (s.d * 0.62)); if (u < bs) { bs = u; best = n; } }); return best;
+  }
+  function bdTap(e) {
+    var d = dress, i = bdHit(e), p = bdSpot(e); if (i >= 0 && !(itemOf(d.desk.it[i][0]).at === 'mat' && d.sel >= 0 && d.sel !== i && p >= 0)) { d.sel = d.sel === i ? -1 : i; bdShow(); return; }
+    if (d.desk.on && d.desk.it[d.sel] && p >= 0) { if (!bdMove(d.sel, p)) say(d.S[p].low && !itemOf(d.desk.it[d.sel][0]).low ? 'ช่องหน้าจอวางได้เฉพาะของเตี้ย' : 'ช่องนี้ไม่ว่าง'); return; }
+    if (d.sel >= 0) { d.sel = -1; bdShow(); } else if (p >= 0 && d.tab !== 'set') say('เลือกของจากคลังก่อน แล้วค่อยแตะช่องเพื่อย้าย');
+  }
+  function bdDrag(e) { var d = dress, p = bdSpot(e); if (d.sel !== d.grab) { d.sel = d.grab; bdShow(); } if (p >= 0) bdMove(d.grab, p, true); }
+  function bdUp() { var d = dress; if (d.grab >= 0 && d.moved) { drSync(); bdTools(); } d.grab = -1; d.moved = false; }
+  function bdKey(e) {
+    var k = e.key, c = e.code, d = dress;
+    if ((e.ctrlKey || e.metaKey) && c === 'KeyZ' && !e.shiftKey && !e.altKey) { e.preventDefault(); bdUndo(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey || d.sel < 0) return;
+    var a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (a) { e.preventDefault(); bdStep(a[0], a[1]); } else if (c === 'KeyR') { e.preventDefault(); if (!e.repeat) bdTurn(); } else if (k === 'Delete' || k === 'Backspace') { e.preventDefault(); if (!e.repeat) bdDrop(); }
+  }
+  function bdTools() { /* the round buttons under the picture */
+    var d = dress, bx = q('#viewVOffice .vo-tools'), a = d.desk.on && d.desk.it[d.sel], mat = a && itemOf(a[0]).at === 'mat'; if (!bx) return;
+    q('span', bx).textContent = a ? itemOf(a[0]).t : d.tab === 'set' ? 'ลากเพื่อหมุนกล้อง' : 'แตะของเพื่อเลือก'; q('[data-bd="turn"]', bx).disabled = !a || mat; q('[data-bd="drop"]', bx).disabled = !a; q('[data-bd="undo"]', bx).disabled = !d.hist.length;
+  }
+  function bdBody(id) {
+    var d = dress, px = Math.round(76 * Math.min(2, W.devicePixelRatio || 1)), card = function (k, v, t) { return '<button type="button" class="vo-dr-card" data-dr-k="' + k + '" data-dr-v="' + v + '"><canvas width="' + px + '" height="' + px + '" aria-hidden="true"></canvas><span>' + t + '</span></button>'; };
+    if (id === 'set') return '<section data-dr-g="deskStyle"><h5 id="voDrG-set">ชุดสำเร็จ</h5><div class="vo-dr-cards" role="group" aria-labelledby="voDrG-set">' + DESK_STYLES.map(function (s) { return card('deskStyle', s.id, s.label); }).join('') + '</div><p>เลือกแล้วของที่จัดเองจะถูกพักไว้ ไม่หาย</p><div class="vo-bd-mw"><button type="button" class="vo-bd-mine" data-bd="mine">🛠️ ใช้โต๊ะที่จัดเอง</button></div></section>';
+    var fl = id === 'floor', own = DESK_ITEMS.filter(function (x) { return (x.at === 'floor') === fl; });
+    return '<section><h5 id="voDrG-it">' + (fl ? 'ของรอบโต๊ะ' : 'ของบนโต๊ะ') + '</h5><p class="vo-bd-tip"></p><div class="vo-dr-cards" role="group" aria-labelledby="voDrG-it">' + own.map(function (x) { return card('item', x.id, x.t); }).join('') + '</div></section>' +
+      (fl ? '' : '<section class="vo-bd-motto"><label for="voMotto">ข้อความบนป้ายคติ</label><input id="voMotto" type="text" maxlength="' + MOTTO_MAX + '" placeholder="' + MOTTO0 + '" autocomplete="off"><p>ทุกคนในทีมเห็นป้ายนี้ ห้ามใส่ข้อมูลลูกค้าหรือข้อมูลภายใน</p></section>');
+  }
+  function bdSync(box) {
+    var d = dress, on = {}, m = q('#voMotto', box), tip = q('.vo-bd-tip', box), mine = q('[data-bd="mine"]', box); if (d.desk.on) d.desk.it.forEach(function (a) { on[a[0]] = 1; });
+    qa('[data-dr-k]', box).forEach(function (b) { var v = b.getAttribute('data-dr-v'), it = b.getAttribute('data-dr-k') === 'item', p = String(it ? !!on[v] : !d.desk.on && d.av.deskStyle === v); if (b.getAttribute('aria-pressed') !== p) b.setAttribute('aria-pressed', p); b.classList.toggle('sel', it && !!on[v] && !!d.desk.it[d.sel] && d.desk.it[d.sel][0] === v); });
+    if (m) { q('.vo-bd-motto', box).hidden = !on.sign; if (D.activeElement !== m && m.value !== d.desk.m) m.value = d.desk.m; }
+    if (tip) { var s = d.desk.on || d.av.deskStyle === 'minimal' ? (d.tab === 'floor' ? 'แตะเพื่อวาง แล้วแตะจุดบนพื้นเพื่อย้าย' : 'แตะเพื่อวาง แล้วแตะช่องบนโต๊ะเพื่อย้าย') : 'ตอนนี้ใช้ชุดสำเร็จอยู่ วางของชิ้นแรกแล้วจะเปลี่ยนเป็นโต๊ะที่จัดเอง'; if (tip.textContent !== s) tip.textContent = s; }
+    if (mine) mine.parentNode.classList.toggle('off', d.desk.on || !d.desk.it.length); /* another script of the site takes "hidden" off buttons */
+  }
+  function bdPick(k, v) {
+    var d = dress; if (k === 'item') { bdAdd(v); return; }
+    if (!d.desk.on && d.av.deskStyle === v) return; bdKeep(); d.desk.on = false; d.av.deskStyle = v; d.sel = -1; bdShow();
+  }
+  function onBuild(e) {
+    var b = e.target.closest('[data-bd]'), k; if (!b || !dress || !dress.build || b.disabled) return; k = b.getAttribute('data-bd');
+    if (k === 'turn') bdTurn(); else if (k === 'drop') bdDrop(); else if (k === 'undo') bdUndo(); else if (k === 'mine') { bdKeep(); dress.desk.on = true; bdShow(); }
+  }
+  function onMotto(e) { var d = dress; if (!d || !d.build || e.target.id !== 'voMotto') return; if (!d.typing) { bdKeep(); d.typing = 1; } d.desk.m = cleanMotto(e.target.value); clearTimeout(d.tt); d.tt = setTimeout(function () { if (dress === d) bdShow(); }, 160); }
+  function onMottoEnd(e) { if (dress && e.target.id === 'voMotto') { dress.typing = 0; e.target.value = dress.desk.m; } }
+
+  /* ---------- v281: dressing up in front of a mirror ----------
+     The avatar is only SHOWN beside its desk, facing us. Its real place, its route and what the team sees stay as they are until ✔ is pressed. */
+  var dress = null, offX = 0, offY = 0;
+  /* What the camera shows for each group: y middle, h and w = what must fit, p = tilt; s 1 = the avatar stands next to the friend; near = how much in front of the middle is still drawn */
+  var VIEWS = {
+    outfit: { y: 1.68, h: 3.35, w: 2.3, p: 0.05 }, hair: { y: 2.3, h: 2.0, w: 2.1, p: 0.03 }, hat: { y: 2.5, h: 2.2, w: 2.1, p: 0.03 }, prop: { y: 1.55, h: 2.75, w: 2.3, p: 0.06 },
+    buddy: { y: 1.62, h: 3.3, w: 3.1, p: 0.1, s: 1, x: 3.42, z: 1.9 }, desk: { y: 1.5, h: 3.1, w: 5.3, p: 0.4, s: 1, x: 0, z: 0.3, near: 4.2 },
+    /* arranging the desk; X = the larger desk with the side table */
+    top: { y: 1.5, h: 2.5, w: 5.4, p: 0.92, s: 1, x: 0, z: -0.12, near: 2.8 }, topX: { y: 1.45, h: 3.6, w: 7.7, p: 0.98, s: 1, x: -0.55, z: 0.35, near: 3 },
+    floor: { y: 0.9, h: 5.0, w: 9.6, p: 0.66, s: 1, x: 0, z: 0.8, near: 5 }, floorX: { y: 0.9, h: 6, w: 12.6, p: 0.66, s: 1, x: -0.3, z: 0.9, near: 5 }
+  };
+  var VIEW_OF = { hairStyle: 'hair', hairCol: 'hair', outfit: 'outfit', shirt: 'outfit', hat: 'hat', glasses: 'hat', prop: 'prop', buddy: 'buddy', deskStyle: 'desk' };
+  var DR_TABS = [
+    { id: 'fit', ico: '👕', t: 'ชุด', g: [['outfit', 'แบบชุด', AV_FITS], ['shirt', 'สีเสื้อ', AV_SHIRTS]] },
+    { id: 'hair', ico: '💇', t: 'ผม', g: [['hairStyle', 'ทรงผม', AV_HAIRS], ['hairCol', 'สีผม', AV_HAIR_COLS]] },
+    { id: 'gear', ico: '🎒', t: 'ของใช้', g: [['hat', 'หมวก', AV_HATS, 'หน้าไลน์ผลิตจะใส่หมวกและแว่นเซฟตี้ให้เอง'], ['glasses', 'แว่นตา', [{ id: '0', label: 'ไม่ใส่' }, { id: '1', label: 'ใส่แว่น' }]], ['prop', 'ของถือ', AV_PROPS, 'อัตโนมัติ: หน้าไลน์ถือแฟ้ม โรงอาหารถือกาแฟ']] },
+    { id: 'desk', ico: '🐾', t: 'โต๊ะ', g: [['buddy', 'เพื่อนข้างโต๊ะ', AV_PETS, 'คลิกที่เพื่อนในออฟฟิศได้ มีหัวใจลอย'], ['deskStyle', 'ของบนโต๊ะ', DESK_STYLES]] }
+  ];
+  var OWN_HAT = { santa: 'santa', happi: 'band' }, FIT_COL = { suit: 'สีเนกไท', esd: 'สีแถบ' };
+  function drSpot() { var s = dress.slot; return VIEWS[dress.view].s ? { x: s.x + 4, z: s.z + 1.5 } : { x: s.x + 1.7, z: s.z + 4.1 }; }
+  function drDirty() { return !!dress && (JSON.stringify(dress.av) !== dress.base || (!!dress.build && JSON.stringify(dress.desk) !== dress.baseDesk)); }
+
+  function toggleCustom(open) { if (open && !dress) openMirror(); else if (!open) closeMirror(); }
+  function openMirror(build) {
+    if (isViewerRole()) { say(build ? '🔒 บัญชีดูอย่างเดียวจัดโต๊ะไม่ได้' : '🔒 บัญชีดูอย่างเดียวแต่งตัวไม่ได้'); return; }
+    var me = meA(), dm = me && deskMeshes[me.deskKey], vw = D.getElementById('viewVOffice'), n = performance.now();
+    if (!renderer || !dm) { say('ยังไม่พบตัวละครของคุณในทีม ลองล็อกอินแล้วเปิดใหม่อีกครั้ง'); return; }
+    if (play && play.type !== 'gemba') endPlay(true);
+    toggleSide(false); if (chatOpen) toggleMiniChat(false); closeScreenModal();
+    keys.up = keys.down = keys.left = keys.right = 0; joyVec.x = joyVec.y = 0; drag.down = false;
+    var av = {}, dir = new T.Vector3(); Object.keys(AV0).forEach(function (k) { av[k] = me.look[k]; }); camera.getWorldDirection(dir);
+    dress = { key: me.deskKey, slot: dm.slot, own: charAppearance(me.nick, me.color, null), av: av, base: JSON.stringify(av), tab: 'fit', view: 'outfit', yaw: motionOn() ? -1.3 : 0, tyaw: 0, tilt: 0, zoom: 1, hop: 0, ph: 0, t0: n, from: camera.position.clone(), look0: camera.position.clone().addScaledVector(dir, 8), cam: null, area: null, ask: false };
+    if (build) { dress.build = true; bdNew(me); }
+    var s = drSpot(); dress.x = s.x; dress.z = s.z; dress.look0.y = Math.max(0.5, dress.look0.y); showCustom = !build;
+    var goal = new T.Vector3(s.x, 2, s.z + 6), far = dress.from.distanceTo(goal); if (far > 12) dress.from.sub(goal).multiplyScalar(12 / far).add(goal); /* always a short move, never a flight across the campus */
+    vw.classList.add('vo-dress'); vw.classList.toggle('vo-build', !!build); q('.vo-hd', vw).inert = true; q('.vo-dr', vw).classList.add('open');
+    renderCustomizer(); mirrorArea(); updateDockToggles(); if (build) bdShow();
+    setTimeout(function () { var b = dress && q('#viewVOffice .vo-dr-tabs .on'); if (b) b.focus({ preventScroll: true }); }, 40);
+  }
+  function closeMirror() {
+    var d = dress, vw = D.getElementById('viewVOffice'); if (!d) return; dress = null; showCustom = false; if (d.build) { clearTimeout(d.tt); bdEnd(d); } cardTodo = []; cardPics = {};
+    var box = q('.vo-dr', vw), had = box.contains(D.activeElement); box.classList.remove('open'); box.innerHTML = ''; vw.classList.remove('vo-dress', 'vo-build'); q('.vo-hd', vw).inert = false;
+    var me = meA(), e = me && actorMeshes[me.id], c = d.cam; if (e) e.labelSprite.visible = true; if (me) redress(me);
+    camera.near = 0.25; camera.updateProjectionMatrix();
+    if (c && camMode === 'orbit') { camRig.tx = c.x; camRig.tz = c.z; camRig.dist = c.dist; camRig.pitch = c.p; camRig.yaw = camRig.tyaw + turnTo(camRig.tyaw, 0); } /* glides back to the view from before */
+    else cam3.x = null;
+    updateDockToggles(); setTimeout(pruneFaces, 1500);
+    if (had) { var b = q('[data-vo-pop="menu"]', vw); if (b) b.focus({ preventScroll: true }); }
+  }
+  function pruneFaces() { /* trying ten colours leaves twenty face pictures behind */
+    if (!scene || dress) return; var used = {}, keep = function (t) { if (t) used[t.uuid] = 1; };
+    scene.traverse(function (n) { if (n.material && n.material.map) keep(n.material.map); });
+    Object.keys(actorMeshes).map(function (k) { return actorMeshes[k]; }).concat(qcNpcMeshes.map(function (n) { return n.av; })).forEach(function (e) { keep(e.face); keep(e.lids); });
+    Object.keys(faceTexCache).forEach(function (k) { if (!used[faceTexCache[k].uuid]) { faceTexCache[k].dispose(); delete faceTexCache[k]; } });
+  }
+  function askClose() {
+    if (!drDirty()) { closeMirror(); return; }
+    dress.ask = !dress.ask; drFoot(); var b = q('#viewVOffice .vo-dr-ft .pri'); if (b) b.focus({ preventScroll: true });
+  }
+  async function saveDress() {
+    var d = dress, av = cleanAv(d.av), s = looks[d.key], mine = !myPref.avKey || myPref.avKey === d.key;
+    var dk = myPref.deskKey === d.key && myPref.desk && !(s && s.desk && s.desk.ts >= myPref.desk.ts) ? myPref.desk : null; /* a desk that did not reach the cloud last time goes along */
+    if (!drDirty() && s && mine && (myPref.avTs || 0) <= s.ts && !dk) { closeMirror(); return; } /* nothing new */
+    var ts = Math.max(Date.now(), s ? s.ts + 1 : 0); myPref.av = Object.assign({}, AV0, av); myPref.avTs = ts; myPref.avKey = d.key;
+    if (d.build && drDirty()) { dk = cleanDesk(d.desk); dk.ts = ts; myPref.desk = dk; myPref.deskKey = d.key; } savePref();
+    closeMirror(); var me = meA(); if (me) spawnFloatEmoji(me.id, '✨');
+    var ok = await Promise.race([pushLook(d.key, av, ts, dk), new Promise(function (r) { setTimeout(function () { r('slow'); }, 12000); })]);
+    if (d.build) say(ok === true ? '🛠️ ใช้โต๊ะใหม่แล้ว ทีมเห็นโต๊ะนี้แม้คุณออฟไลน์' : ok ? '⏳ เน็ตช้า โต๊ะใหม่อยู่ในเครื่องนี้แล้ว กำลังส่งขึ้น Cloud ต่อ' : '⚠️ บันทึกขึ้น Cloud ไม่สำเร็จ โต๊ะใหม่อยู่เฉพาะเครื่องนี้ก่อน เปิด 🛠️ จัดโต๊ะ แล้วกด ✔ อีกครั้งเมื่อเน็ตกลับมา');
+    else say(ok === true ? '👕 ใช้ชุดใหม่แล้ว ทีมเห็นชุดนี้แม้คุณออฟไลน์' : ok ? '⏳ เน็ตช้า ชุดใหม่อยู่ในเครื่องนี้แล้ว กำลังส่งขึ้น Cloud ต่อ' : '⚠️ บันทึกขึ้น Cloud ไม่สำเร็จ ชุดใหม่อยู่เฉพาะเครื่องนี้ก่อน เปิด 🎨 แต่งตัว แล้วกด ✔ อีกครั้งเมื่อเน็ตกลับมา');
+    pushMyLive(true);
+  }
+
+  /* The panel */
+  function drVal(k) { var v = dress.av[k]; return k === 'glasses' ? (v ? '1' : '0') : v; }
+  function renderCustomizer() {
+    var d = dress, box = q('#viewVOffice .vo-dr'); if (!d || !box) return;
+    box.innerHTML = '<div class="vo-dr-hd"><h4>' + (d.build ? '🛠️ จัดโต๊ะ' : '🎨 แต่งตัว') + '</h4><div class="vo-dr-tabs" role="tablist" aria-label="หมวด">' + drTabs().map(function (t) { return '<button type="button" role="tab" id="voDrT-' + t.id + '" aria-controls="voDrP" data-dr-tab="' + t.id + '"><b aria-hidden="true">' + t.ico + '</b><span>' + t.t + '</span></button>'; }).join('') + '</div><button type="button" class="vo-x" data-dr="close" aria-label="ปิดแต่งตัว">✕</button></div>' +
+      '<div class="vo-dr-bd" role="tabpanel" id="voDrP"></div><div class="vo-dr-ft"></div>';
+    drTab(d.tab); drFoot();
+  }
+  function drTabs() { return dress && dress.build ? BD_TABS : DR_TABS; }
+  function drTab(id) {
+    var d = dress, t = drTabs().filter(function (x) { return x.id === id; })[0], bd = q('#viewVOffice .vo-dr-bd'), px = Math.round(76 * Math.min(2, W.devicePixelRatio || 1)); d.tab = id; d.view = d.build ? (id === 'floor' ? 'floor' : 'top') + (d.slot.isExec ? 'X' : '') : VIEW_OF[t.g[0][0]];
+    if (d.build && d.desk.on && d.desk.it[d.sel] && (itemOf(d.desk.it[d.sel][0]).at === 'floor') !== (id === 'floor')) d.sel = -1;
+    qa('#viewVOffice .vo-dr-tabs [role="tab"]').forEach(function (b) { var on = b.getAttribute('data-dr-tab') === id; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }); /* bootstrap-v98 sets aria-selected on every tab from the class on */
+    bd.setAttribute('aria-labelledby', 'voDrT-' + id); bd.scrollTop = 0;
+    if (d.build) { bd.innerHTML = bdBody(id); bdGrid(); bdTools(); drSync(); return; }
+    bd.innerHTML = t.g.map(function (g) {
+      var k = g[0], col = k === 'shirt' || k === 'hairCol', list = g[2];
+      if (k === 'deskStyle' && (deskOf(d.key) || {}).on) return '<section><h5>' + g[1] + '</h5><p>ตอนนี้ใช้โต๊ะที่คุณจัดเอง เปลี่ยนได้ที่ ☰ เมนู → 🛠️ จัดโต๊ะ</p></section>';
+      if (col && !list.some(function (c) { return c[0] === d.own[k]; })) list = [[d.own[k], 'สีเดิมของคุณ']].concat(list);
+      return '<section data-dr-g="' + k + '"><h5 id="voDrG-' + k + '">' + g[1] + '</h5><div class="' + (col ? 'vo-dr-sws' : 'vo-dr-cards') + '" role="group" aria-labelledby="voDrG-' + k + '">' + list.map(function (o) {
+        return col ? '<button type="button" class="vo-dr-sw" data-dr-k="' + k + '" data-dr-v="' + o[0] + '" style="--c:' + o[0] + '" title="' + o[1] + '" aria-label="' + o[1] + '"></button>'
+          : '<button type="button" class="vo-dr-card" data-dr-k="' + k + '" data-dr-v="' + o.id + '"><canvas width="' + px + '" height="' + px + '" aria-hidden="true"></canvas><span>' + o.label + '</span></button>';
+      }).join('') + '</div>' + (g[3] ? '<p>' + g[3] + '</p>' : '') + '</section>';
+    }).join('');
+    drSync();
+  }
+  /* Marks the choice in place, so the keyboard focus stays where it is */
+  function drSync() {
+    var d = dress, box = q('#viewVOffice .vo-dr');
+    if (d.build) bdSync(box); else qa('[data-dr-k]', box).forEach(function (b) { var on = String(drVal(b.getAttribute('data-dr-k')) === b.getAttribute('data-dr-v')); if (b.getAttribute('aria-pressed') !== on) b.setAttribute('aria-pressed', on); });
+    var sc = q('[data-dr-g="shirt"]', box); if (sc) { sc.hidden = d.av.outfit === 'santa'; q('h5', sc).textContent = FIT_COL[d.av.outfit] || 'สีเสื้อ'; }
+    cardTodo = [];
+    qa('.vo-dr-card canvas', box).forEach(function (cv) {
+      var b = cv.parentNode, k = b.getAttribute('data-dr-k'), v = b.getAttribute('data-dr-v'), a = d.av, key = k + '|' + v + '|' + (k === 'hairStyle' ? a.hairCol : k === 'outfit' ? a.shirt : k === 'hat' || k === 'glasses' ? a.hairStyle + a.hairCol + a.shirt : '');
+      cv._k = key; if (cv._done === key) return;
+      if (cardPics[key]) { cv.getContext('2d').drawImage(cardPics[key], 0, 0); cv._done = key; } else cardTodo.push({ cv: cv, key: key, k: k, v: v });
+    });
+  }
+  function drFoot() {
+    var d = dress, ft = q('#viewVOffice .vo-dr-ft'), h = d.ask ? '<p role="alert">' + (d.build ? 'โต๊ะ' : 'ชุด') + 'ใหม่ยังไม่ได้ใช้ จะใช้เลยไหม</p>' : '<p>ลองได้ตามใจ ทีมยังไม่เห็นจนกว่าจะกด ✔</p>';
+    h += '<button type="button" class="pri" data-dr="save">✔ ใช้' + (d.build ? 'โต๊ะ' : 'ชุด') + 'นี้</button><button type="button" data-dr="drop">' + (d.ask ? 'ไม่ใช้' : 'ยกเลิก') + '</button>';
+    if (ft._h !== h) { ft._h = h; ft.innerHTML = h; }
+  }
+  function drPick(k, v) {
+    if (dress.build) { bdPick(k, v); return; }
+    var d = dress, me = meA(), was = d.av.outfit; if (!me) return; d.view = VIEW_OF[k];
+    if (drVal(k) !== v) {
+      d.av[k] = k === 'glasses' ? v === '1' : v;
+      if (k === 'outfit') { /* Santa and happi bring their own hat along and take it away again */
+        if (OWN_HAT[was] && d.av.hat === OWN_HAT[was]) d.av.hat = 'none';
+        if (OWN_HAT[v] && d.av.hat === 'none') d.av.hat = OWN_HAT[v];
+      }
+      redress(me); d.hop = performance.now(); if (k === 'buddy') petBuddy(d.key);
+    }
+    if (d.ask) { d.ask = false; drFoot(); } drSync();
+  }
+  function onDress(e) {
+    var b = e.target.closest('button'), k; if (!b || !dress) return;
+    if (b.hasAttribute('data-dr-k')) { drPick(b.getAttribute('data-dr-k'), b.getAttribute('data-dr-v')); return; }
+    if (b.hasAttribute('data-dr-tab')) { drTab(b.getAttribute('data-dr-tab')); return; }
+    k = b.getAttribute('data-dr');
+    if (k === 'save') saveDress(); else if (k === 'drop') closeMirror(); else if (k === 'close') askClose(); else if (k === 'left' || k === 'right') dress.tyaw += k === 'left' ? -Math.PI / 4 : Math.PI / 4;
+  }
+  function onDressKey(e) { /* arrows walk along the tabs */
+    var t = e.target; if (!dress || !t.getAttribute || t.getAttribute('role') !== 'tab') return;
+    var i = drTabs().map(function (x) { return x.id; }).indexOf(t.getAttribute('data-dr-tab')), n = drTabs().length, j = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i + n - 1) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+    if (i < 0 || j < 0) return; e.preventDefault(); e.stopPropagation(); drTab(drTabs()[j].id); q('#voDrT-' + drTabs()[j].id).focus();
+  }
+
+  /* The part of the picture that the panel leaves free; the avatar stands in its middle */
+  function mirrorArea() {
+    var st = q('#viewVOffice .vo-stage'), bx = q('#viewVOffice .vo-dr'), tn = q('#viewVOffice .vo-turn'); if (!dress || !st || !bx) return;
+    var s = st.getBoundingClientRect(), b = bx.getBoundingClientRect(), side = b.left - s.left > s.width * 0.25, w = side ? b.left - s.left : s.width, h = side ? s.height : b.top - s.top;
+    dress.area = { W: s.width, H: s.height, cx: w / 2, cy: (h - 40) / 2, w: Math.max(90, w - 20), h: Math.max(90, h - 62) };
+    tn.style.left = Math.round(w / 2) + 'px'; tn.style.bottom = Math.round(s.height - h + 10) + 'px'; var tl = q('#viewVOffice .vo-tools'); tl.style.left = tn.style.left; tl.style.bottom = tn.style.bottom;
+  }
+  function stepMirrorCam(now, dt, anim) {
+    var d = dress, A = d.area, v = VIEWS[d.view], f = 2 * Math.tan(camera.fov * Math.PI / 360), k = anim ? Math.min(1, dt * 6) : 1, s = d.slot, sp = drSpot(), c = d.cam; if (!A) return;
+    if (d.build && A.w < 440) v = Object.assign({}, v, { p: v.p + 0.24, w: v.w * 0.93 }); /* phone: steeper and closer, so a finger hits one square */
+    var g = { x: v.s ? s.x + v.x : sp.x, y: v.y, z: v.s ? s.z + v.z : sp.z, p: Math.max(d.build ? 0.3 : -0.02, Math.min(d.build ? 1.45 : 0.85, v.p + d.tilt)), dist: Math.max(v.h / A.h, v.w / A.w) * A.H / f * d.zoom, near: v.near || 2.5 };
+    if (!c) c = d.cam = g; else ['x', 'y', 'z', 'p', 'dist', 'near'].forEach(function (n) { c[n] += (g[n] - c[n]) * k; });
+    var b = anim ? Math.min(1, (now - d.t0) / 750) : 1; b = b * b * (3 - 2 * b);
+    if (d.build) d.yaw += (d.tyaw - d.yaw) * k; var yw = d.build ? d.yaw : 0;
+    _v3Tmp.set(c.x + Math.sin(yw) * Math.cos(c.p) * c.dist, c.y + Math.sin(c.p) * c.dist, c.z + Math.cos(yw) * Math.cos(c.p) * c.dist); camera.position.copy(d.from).lerp(_v3Tmp, b);
+    _v3Tmp.set(c.x, c.y, c.z); var far = camera.position.distanceTo(_v3Tmp); _v3Tmp.sub(d.look0).multiplyScalar(b).add(d.look0); camera.lookAt(_v3Tmp);
+    camera.near = Math.max(0.25, far - c.near); /* nothing between us and the avatar, not even the Christmas tree */
+    offX = (A.W / 2 - A.cx) * b; offY = (A.H / 2 - A.cy) * b; camera.setViewOffset(A.W, A.H, offX, offY, A.W, A.H);
+  }
+  function stepOffset(dt, anim) { /* after closing, the middle of the picture slides back */
+    if (dress || (!offX && !offY)) return; var k = anim ? Math.max(0, 1 - dt * 8) : 0; offX *= k; offY *= k;
+    if (Math.abs(offX) + Math.abs(offY) < 1.5) { offX = offY = 0; camera.clearViewOffset(); return; }
+    var r = renderer.getSize(new T.Vector2()); camera.setViewOffset(r.x, r.y, offX, offY, r.x, r.y);
+  }
+  function poseMirror(e, a, now, dt, anim) {
+    if (dress.build) { e.group.visible = false; return; } /* the desk is in the picture, not the person */
+    var d = dress, s = drSpot(), dx = s.x - d.x, dz = s.z - d.z, far = Math.hypot(dx, dz), walk = anim && far > 0.05, hp = anim && d.hop ? (now - d.hop) / 420 : 1, up = hp < 1 ? Math.sin(hp * Math.PI) : 0, br = anim ? Math.sin(now / 620) : 0, sw = 0;
+    if (walk) { var st = Math.min(far, dt * 8); d.x += dx / far * st; d.z += dz / far * st; d.ph += dt * 13; sw = Math.sin(d.ph) * 0.6; } else { d.x = s.x; d.z = s.z; }
+    d.yaw += (d.tyaw - d.yaw) * (anim && !drag.down ? Math.min(1, dt * 10) : 1);
+    e.group.visible = true; e.group.position.set(d.x, 0.22, d.z); e.group.rotation.y += turnTo(e.group.rotation.y, walk ? Math.atan2(dx, dz) : d.yaw) * (anim ? Math.min(1, dt * 16) : 1);
+    e.cushion.visible = e.labelSprite.visible = false; if (e.handBadge) e.handBadge.visible = false;
+    e.body.position.y = up * 0.2; e.body.rotation.set(0, anim ? Math.sin(now / 2300) * 0.04 : 0, 0); e.legL.rotation.x = sw; e.legR.rotation.x = -sw; e.armL.scale.y = e.armR.scale.y = 1;
+    e.armL.rotation.set(-sw, 0, -0.08 - br * 0.018 - up * 0.6); e.armR.rotation.set(d.view === 'prop' && !walk ? -0.8 : sw, 0, 0.08 + br * 0.018 + up * 0.6);
+    stepHead(e, { x: d.x, z: d.z, yaw: d.yaw, busy: true, others: [], anim: anim }, now, dt); stepMood(e, a, 'glad'); stepGear(e, a, now, anim, true); e.haloMat.color.set('#a5b4fc'); e.haloMat.opacity = 0.4;
+  }
+
+  /* Pictures on the cards: made by the same renderer, far below the campus, one for each picture frame, always in daylight */
+  var cardCam = null, cardClr = null, cardTodo = [], cardPics = {};
+  var HEAD_YAW = { pony: -1.15, bun: -0.75, undercut: -0.6, twin: 0, long: -0.3, braid: 0.15, curly: -0.2 };
+  function cardObj(k, v) {
+    var g = new T.Group(), p = newPen(), me = meA(), lk = Object.assign({}, me ? me.look : charAppearance('me', '#4f46e5', null), { focusHeadset: false }), o = { g: g, y: 0, h: 1.5, yaw: -0.45 }, b;
+    if (k === 'hairStyle' || k === 'hat' || k === 'glasses') {
+      if (k === 'hairStyle') { lk.hairStyle = v; lk.hat = 'none'; lk.glasses = false; o.y = -0.03; o.h = 1.92; o.yaw = HEAD_YAW[v] == null ? -0.45 : HEAD_YAW[v]; } else if (k === 'hat') { lk.hat = v; lk.glasses = false; o.y = 0.2; o.h = 1.9; } else { lk.hat = 'none'; lk.glasses = v === '1'; o.h = 1.5; o.yaw = -0.3; }
+      faceMesh(makeAnimeFaceTex(lk.skin, lk.shirt, !!lk.isFem), g); b = newPen(); paintHead(b, p, lk); penMesh(b, g);
+    } else if (k === 'outfit') {
+      lk.outfit = v; lk.hat = 'none'; lk.glasses = false; lk.prop = 'none'; b = buildAvatarMesh3D(lk, false, null); b.body.remove(b.head); disposeObj3D(b.head); b.group.children.filter(function (c) { return c !== b.body; }).forEach(function (c) { b.group.remove(c); disposeObj3D(c); });
+      g.add(b.group); paint(p, 'ball', skinTone(lk.skin), [0, 1.58, 0], 0, [0.15, 0.13, 0.13], 0.012); o.y = 0.98; o.h = 1.62; o.yaw = -0.25;
+    } else if (k === 'prop') { if (v === 'none') return null; if (v === 'auto') { b = newPen(); paintProp(b, 'mug'); penMesh(b, g).position.set(0.3, -0.05, 0.2); b = newPen(); paintProp(b, 'clip'); penMesh(b, g).position.x = -0.18; } else paintProp(p, v); o.y = -0.62; o.h = v === 'mug' ? 0.52 : v === 'pizza' ? 0.72 : 0.86; o.yaw = v === 'mug' ? 0.35 : -0.35; }
+    else if (k === 'buddy') { if (v === 'none') return null; b = buildBuddy(v); g.add(b.g); if (b.float) b.fig.position.y = 0.08; if (b.swim) { b.head.rotation.y = 1.1; } o.y = v === 'cactus' ? 0.56 : v === 'bot' ? 0.74 : 0.64; o.h = 1.5; o.yaw = v === 'cat' ? -0.45 : v === 'shiba' ? 0.5 : -0.2; }
+    else if (k === 'item') { b = v === 'mat' ? 55 : 0; stamp(p, thingPen(v), 0, 0, 0, 0, b); if (v === 'sign') { var mt = mottoMesh(dress && dress.desk ? dress.desk.m : ''); mt.position.set(0, 0.158, 0.0085); mt.rotation.x = -10 * RAD; g.add(mt); } var bw = 0; p.p.forEach(function (x, n) { if (n % 3 === 0) bw = Math.max(bw, Math.abs(x)); }); o.y = b ? 0 : thingTop(v) / 2; o.h = Math.max(thingTop(v) * 1.28, bw * 2.5); o.yaw = v === 'mat' ? 0 : v === 'sign' ? -0.25 : -0.5; }
+    else { paint(p, 'box', '#efdfc8', [0, -0.07, 0], 0, [1.7, 0.14, 0.95], 0.014); paintDecor(p, v, -0.42, 0.42, 0, 0); o.y = 0.2; o.h = 1.55; o.yaw = -0.3; }
+    penMesh(p, g); return o;
+  }
+  function drawCard() {
+    var c = null; while (cardTodo.length && !c) { c = cardTodo.shift(); if (!c.cv.isConnected || c.cv._k !== c.key) c = null; } if (!c) return;
+    var n = c.cv.width, x = c.cv.getContext('2d'), o = cardObj(c.k, c.v), R = renderer, pr = R.getPixelRatio(), sz = R.getSize(new T.Vector2()), pic = D.createElement('canvas'); pic.width = pic.height = n;
+    if (!o) { x.fillStyle = '#e8edfb'; x.fillRect(0, 0, n, n); x.strokeStyle = '#94a3b8'; x.lineWidth = n * 0.045; x.beginPath(); x.arc(n / 2, n / 2, n * 0.2, 0, Math.PI * 2); x.moveTo(n * 0.36, n * 0.64); x.lineTo(n * 0.64, n * 0.36); x.stroke(); }
+    else {
+      if (!cardCam) { cardCam = new T.PerspectiveCamera(20, 1, 0.5, 30); cardClr = new T.Color(); }
+      var dist = o.h / 2 / Math.tan(Math.PI / 18); cardCam.position.set(0, -600 + o.y + dist * 0.14, dist); cardCam.lookAt(0, -600 + o.y, 0); o.g.position.y = -600; o.g.rotation.y = o.yaw; scene.add(o.g);
+      if (lightCur) paintLight(lightNums('day')); R.shadowMap.needsUpdate = false; R.getClearColor(cardClr); var ca = R.getClearAlpha(); R.setClearColor('#e8edfb', 1); R.setViewport(0, 0, n / pr, n / pr); R.setScissor(0, 0, n / pr, n / pr); R.setScissorTest(true);
+      R.render(scene, cardCam); x.drawImage(R.domElement, 0, R.domElement.height - n, n, n, 0, 0, n, n);
+      R.setScissorTest(false); R.setViewport(0, 0, sz.x, sz.y); R.setClearColor(cardClr, ca); if (lightCur) paintLight(lightCur); scene.remove(o.g); disposeObj3D(o.g);
+    }
+    pic.getContext('2d').drawImage(c.cv, 0, 0); cardPics[c.key] = pic; c.cv._done = c.key;
+  }
+
+  /* ---------- UI Controls, Roster, Mini-Chat & Inspector ---------- */
+  function updateRosterAndStats() {
+    var roster = q('#viewVOffice .vo-roster');
+    if (roster) {
+      var sorted = actors.slice().sort(function (a, b) { return (b.online ? 1 : 0) - (a.online ? 1 : 0); });
+      var h = sorted.map(function (a) {
+        var inner = a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : '<span>' + esc(a.nick.slice(0, 2).toUpperCase()) + '</span>';
+        return '<button type="button" class="vo-rav' + (a.online ? ' on' : '') + (a.liveTracked ? ' live' : '') + (a.halo === 'dnd' ? ' dnd' : '') + '" data-vo-fly="' + esc(a.id) + '" style="--rc:' + esc(a.color) + '" title="' + esc(a.nick + ' · ' + a.statusTxt) + '">' + inner + '<i class="vo-rdot"></i></button>';
+      }).join('');
+      if (roster.getAttribute('data-k') !== h) { roster.setAttribute('data-k', h); roster.innerHTML = h; }
+    }
+    var onl = actors.filter(function (a) { return a.online; }).length;
+    var sbBadge = q('#qe105Sb .vo-sbb .qe105-bd'); if (sbBadge) { sbBadge.textContent = String(onl); sbBadge.hidden = !onl; }
+    var infoBtn = q('#viewVOffice .vo-infobtn');
+    if (infoBtn) { var liveN = Object.keys(mtgData.liveRooms).length; infoBtn.innerHTML = liveN ? ('🔴 ประชุม ' + liveN) : '📋 สรุป'; infoBtn.classList.toggle('live', liveN > 0); }
+  }
+  /* ---------- Pop-up panels (one at a time) ---------- */
+  var openPopId = '';
+  function setPop(id, byKey) {
+    var was = openPopId; openPopId = id || ''; if (openPopId === 'mission') tourSeen('mission');
+    qa('#viewVOffice .vo-pop').forEach(function (p) { p.classList.toggle('open', p.getAttribute('data-pop') === openPopId); });
+    qa('#viewVOffice [data-vo-pop]').forEach(function (b) { var on = b.getAttribute('data-vo-pop') === openPopId; b.classList.toggle('on', on); b.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+    if (openPopId === 'go') { var fq = q('#viewVOffice .vo-fd-q'); fq.value = ''; renderFind(); if (byKey) { fq.focus(); return; } if (!isTouch()) setTimeout(function () { fq.focus(); }, 20); }
+    else if (was === 'go') q('#viewVOffice .vo-fd-q').blur();
+    if (!byKey) return;
+    var el = openPopId ? q('#viewVOffice .vo-pop.open button, #viewVOffice .vo-pop.open select') : q('#viewVOffice [data-vo-pop="' + was + '"]');
+    var now = openPopId; if (el) setTimeout(function () { if (openPopId === now) el.focus(); }, 20); /* after the click handler has dropped focus */
+  }
+  function syncStatusUi() {
+    qa('#viewVOffice [data-vo-st]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vo-st') === myPref.status); });
+    var sm = STATUS_MODES.filter(function (m) { return m.id === myPref.status; })[0] || STATUS_MODES[0], sb = q('#viewVOffice .vo-stbtn');
+    if (sb && sb.getAttribute('data-st') !== sm.id) { sb.setAttribute('data-st', sm.id); sb.querySelector('b').textContent = sm.ico; sb.querySelector('span').textContent = sm.label; }
+  }
+  function updateCamModeButtons() {
+    var vl = q('#viewVOffice .vo-viewlbl'); if (vl) vl.textContent = camMode === 'third' ? 'บุคคลที่ 3' : camMode === 'first' ? 'Personal' : '360°';
+    qa('#viewVOffice [data-vo-cmode]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-vo-cmode') === camMode); });
+    qa('#viewVOffice [data-vo-cam="in"],#viewVOffice [data-vo-cam="out"]').forEach(function (b) { b.disabled = camMode === 'first'; });
+    var fsb = q('#viewVOffice [data-vo-cam="fs"]'); if (fsb) fsb.classList.toggle('on', isFs);
+    var topFs = q('#viewVOffice .vo-fsbtn'); if (topFs) { topFs.classList.toggle('on', isFs); topFs.textContent = isFs ? '✕ ออกเต็มจอ' : '⛶ เต็มจอ'; }
+    var lBtn = q('#viewVOffice [data-vo-cam="light"]');
+    if (lBtn) { var curL = currentLighting(); lBtn.textContent = (lightPref === 'auto' ? curL : lightPref) === 'day' ? '☀️ กลางวัน' : '🌙 เย็น'; lBtn.title = 'สลับแสงกลางวัน / แสงเย็น-OT'; }
+  }
+  function updateDockToggles() {
+    syncStatusUi();
+    var bSit = q('#viewVOffice [data-vo="toggle-sit"]'); if (bSit) bSit.classList.toggle('on', !!myPref.sit);
+    var bHand = q('#viewVOffice [data-vo="toggle-hand"]'); if (bHand) bHand.classList.toggle('on', !!myPref.hand);
+    var bCust = q('#viewVOffice [data-vo="toggle-custom"]'); if (bCust) bCust.classList.toggle('on', !!showCustom);
+    var bChat = q('#viewVOffice [data-vo="toggle-chat"]'); if (bChat) bChat.classList.toggle('on', !!chatOpen);
+  }
+  function updateChatBadge() { var bd = q('#viewVOffice .vo-chat-bd'); if (bd) { bd.textContent = String(unreadChat); bd.hidden = unreadChat <= 0; } }
+  function renderChatFeed() {
+    var list = q('#viewVOffice .vo-cfeed'); if (!list) return;
+    if (!chatFeed.length) { list.innerHTML = '<div class="vo-cempty">💬 พิมพ์คุยด่วนกับทีมในแคมปัส — ข้อความจะลอยบนหัวตัวละคร 3D ด้วย!</div>'; return; }
+    list.innerHTML = chatFeed.map(function (c) {
+      return '<div class="vo-cm' + (c.mine ? ' me' : '') + '"><div class="vo-cm-hd"><b>' + esc(c.who) + '</b><span>' + esc(c.z) + ' · ' + fmtClock(c.t) + '</span></div><p>' + esc(c.txt) + '</p></div>';
+    }).join('');
+    list.scrollTop = list.scrollHeight;
+  }
+  function cycleLight() { /* the light glides over */ lightPref = lightPref === 'auto' ? (currentLighting() === 'day' ? 'eve' : 'day') : (lightPref === 'day' ? 'eve' : 'auto'); savePref(); applyLightingMode(false); updateCamModeButtons(); }
+
+  var homeParent = null, homeNext = null;
+  function setFullscreen(on) {
+    isFs = !!on; var vw = D.getElementById('viewVOffice');
+    if (vw) {
+      if (isFs) { if (vw.parentNode && vw.parentNode !== D.body) { homeParent = vw.parentNode; homeNext = vw.nextSibling; D.body.appendChild(vw); } }
+      else if (homeParent && vw.parentNode === D.body) { if (homeNext && homeNext.parentNode === homeParent) homeParent.insertBefore(vw, homeNext); else homeParent.appendChild(vw); }
+    }
+    D.body.classList.toggle('vo-fs', isFs); updateCamModeButtons(); rAF(syncRendererSize); setTimeout(syncRendererSize, 120);
+  }
+  function toggleSide(open) { showSide = !!open; var side = q('#viewVOffice .vo-side'); if (side) side.classList.toggle('open', showSide); }
+  function toggleMiniChat(open) {
+    chatOpen = !!open; var box = q('#viewVOffice .vo-chatbox'); if (box) box.classList.toggle('open', chatOpen);
+    if (chatOpen) { unreadChat = 0; updateChatBadge(); renderChatFeed(); var inp = q('#viewVOffice .vo-cinp'); if (inp) setTimeout(function () { inp.focus(); }, 60); }
+    updateDockToggles();
+  }
+  function populateSelectors() {
+    var selR = q('#viewVOffice .vo-sel-room'); if (selR && !selR.options.length) selR.innerHTML = '<option value="">🗓️ ห้อง (' + ROOM_DEFS.length + ')</option>' + ROOM_DEFS.map(function (r) { return '<option value="' + r.id + '">' + esc(r.name) + '</option>'; }).join('');
+    var selL = q('#viewVOffice .vo-sel-line'); if (selL && selL.options.length <= 1 && LINES.length) selL.innerHTML = '<option value="">🏭 ไลน์ (' + LINES.length + ')</option>' + LINES.map(function (b) { return '<option value="' + esc(b.no) + '">' + esc(b.no + ' · ' + b.name + ' (' + b.grp + ')') + '</option>'; }).join('');
+  }
+
+  function renderInspector() {
+    var side = q('#viewVOffice .vo-side'); if (!side) return;
+    if (selectedLineNo && !selectedId && !selectedRoomId) {
+      var bay = LINES.filter(function (b) { return b.no === selectedLineNo; })[0];
+      if (bay) {
+        var ls = lineStatus(bay.no), lv = LV[ls.level];
+        side.innerHTML = '<div class="vo-prof"><div class="vo-phd"><span class="vo-av txt" style="background:' + lv.col + '">🏭</span>' +
+          '<div class="vo-pnm"><h4>' + esc(bay.no) + '</h4><span>' + esc(bay.name || 'ABS Production Line') + '</span>' +
+          '<div class="vo-pbadge" style="--vc:' + lv.col + '">' + lv.ico + ' ' + lv.txt + '</div></div>' +
+          '<button type="button" class="vo-x" data-vo="close-card" aria-label="ปิด">✕</button></div>' +
+          '<div class="vo-psec"><h5>🚦 สถานะไลน์</h5>' + (ls.reasons.length ? '<ul class="vo-tlist">' + ls.reasons.map(function (r, ri) { return '<li class="' + (ri < ls.redN ? 'late' : '') + '"><b>' + esc(r) + '</b></li>'; }).join('') + '</ul>' : '') + '<p class="vo-mut">' + esc(ls.note) + '</p></div>' + ackHtml(bay.no) + escHtml(bay.no) + (replay ? '' : defectHtml(bay.no)) +
+          '<div class="vo-psec"><h5>📋 รายละเอียดไลน์ผลิต</h5><ul class="vo-tlist"><li><small>Line Name / Type</small><b>' + esc(bay.name || '-') + '</b></li><li><small>แบบเครื่องจักรในภาพ</small><b>' + MACHINE_TYPES[machineType(bay)].label + '</b></li><li><small>Part / Model</small><b>' + esc(bay.part || '-') + '</b></li><li><small>Electronics part group</small><b>' + esc(bay.grp || '-') + '</b></li></ul></div>' +
+          '<div class="vo-pacts"><button type="button" class="' + (!replay && !isViewerRole() && (ls.level === 'red' || ls.level === 'amber') && !ackOf(bay.no) ? 'btn-g' : 'btn-p') + '" data-vo-open-line="' + esc(bay.no) + '">📈 ดูจอ %OEE / %NG (Space)</button><button type="button" class="btn-g" data-vo-walk-line="' + esc(bay.no) + '">🚶 เดินมาที่ไลน์นี้</button></div></div>';
+        return;
+      }
+    }
+    if (selectedRoomId && !selectedId) {
+      var rm = ROOMS.filter(function (r) { return r.id === selectedRoomId; })[0];
+      if (rm) {
+        var rMtgs = mtgData.byRoom[rm.id] || [], inRoom = actors.filter(function (a) { return a.roomId === rm.id; });
+        side.innerHTML = '<div class="vo-prof"><div class="vo-phd"><span class="vo-av txt" style="background:#7c3aed">🗓️</span>' +
+          '<div class="vo-pnm"><h4>' + esc(rm.name) + '</h4><span>' + (mtgData.liveRooms[rm.id] ? '🔴 กำลังใช้งานอยู่ตอนนี้' : '🟢 ห้องว่างขณะนี้') + '</span></div>' +
+          '<button type="button" class="vo-x" data-vo="close-card" aria-label="ปิด">✕</button></div>' +
+          '<div class="vo-psec"><h5>👥 อยู่ในห้องตอนนี้ (' + inRoom.length + ')</h5>' + (inRoom.length ? '<p class="vo-ok">' + inRoom.map(function (x) { return esc(x.nick) + (x.hand ? ' ✋' : ''); }).join(' · ') + '</p>' : '<p class="vo-mut">ยังไม่มีคนในห้องนี้</p>') + '</div>' +
+          '<div class="vo-psec"><h5>📅 ตารางประชุมวันนี้ (' + rMtgs.length + ')</h5>' + (rMtgs.length ? '<ul class="vo-mlist">' + rMtgs.map(function (m) { return '<li class="' + (m.isNow ? 'now' : '') + '"><span>' + esc(m.time) + '</span><b>' + esc(m.title) + '</b></li>'; }).join('') + '</ul>' : '<p class="vo-mut">ไม่มีประชุมจองห้องนี้วันนี้</p>') + '</div>' +
+          '<div class="vo-pacts"><button type="button" class="btn-p" data-vo-open-room="' + rm.id + '">📽️ เปิดจอโปรเจคเตอร์ (Space)</button><button type="button" class="btn-g" data-vo-walk-room="' + rm.id + '">🚶 เดินเข้าไปในห้องนี้</button></div></div>';
+        return;
+      }
+    }
+    var a = actors.filter(function (x) { return x.id === selectedId; })[0];
+    if (!a) {
+      var liveKeys = Object.keys(mtgData.liveRooms);
+      var liveHtml = liveKeys.length ? '<div class="vo-psec"><h5>🔴 กำลังประชุมตอนนี้ (' + liveKeys.length + ' ห้อง)</h5><ul class="vo-mlist">' + liveKeys.map(function (rid) { var m = mtgData.liveRooms[rid], rn = (ROOM_DEFS.filter(function (r) { return r.id === rid; })[0] || {}).name || m.roomRaw; return '<li class="now vo-click" data-vo-room="' + rid + '"><span>' + esc(rn) + ' · เหลือ ' + m.leftMin + ' น.</span><b>' + esc(m.title) + '</b></li>'; }).join('') + '</ul></div>' : '';
+      side.innerHTML = '<div class="vo-empty"><div class="vo-ehd"><h4>🏢 QE 3D Campus</h4><button type="button" class="vo-x" data-vo="close-card" aria-label="ปิด">✕</button></div>' + liveHtml +
+        '<div class="vo-zlist"><button type="button" class="vo-zbtn" data-vo="open-tv"><span>📺 จอ TV แผนงานร่วมกัน</span><b>เปิด</b></button>' +
+        '<button type="button" class="vo-zbtn" data-vo="open-oee"><span>📈 จอ %OEE / %NG ไลน์ผลิต</span><b>เปิด</b></button>' +
+        '<button type="button" class="vo-zbtn" data-vo-focus="all"><span>🗺️ ภาพรวมทั้งแคมปัส</span><b>5 โซน</b></button>' +
+        ZONES.map(function (z) { var cnt = actors.filter(function (x) { return x.zone === z.id; }).length; return '<button type="button" class="vo-zbtn" data-vo-focus="' + z.id + '"><span>' + z.name + '</span><b>' + cnt + '</b></button>'; }).join('') + '</div>' +
+        '<p class="vo-mut" style="margin-top:8px;font-size:11px;">💡 กด Space เพื่อเปิดจอ/เข้าไปด้านใน · กด ESC เพื่อออก · คลิกเก้าอี้เพื่อเดินไปนั่ง + กด Action · กด V สลับกล้อง</p></div>';
+      return;
+    }
+    var zObj = ZONES.filter(function (z) { return z.id === a.zone; })[0] || ZONES[0];
+    var rObj = a.roomId ? ROOM_DEFS.filter(function (r) { return r.id === a.roomId; })[0] : null;
+    var locLabel = rObj ? rObj.name : (a.lineNo ? ('ไลน์ ' + a.lineNo) : zObj.name);
+    var avHtml = a.photo ? '<img class="vo-av" src="' + esc(a.photo) + '" alt="">' : '<span class="vo-av txt" style="background:' + esc(a.color) + '">' + esc(a.nick.slice(0, 2).toUpperCase()) + '</span>';
+    var taskHtml = a.tasks.items.length ? '<ul class="vo-tlist">' + a.tasks.items.slice(0, 4).map(function (t) { return '<li class="' + (t.late ? 'late' : '') + '"><b>' + esc(t.issue) + '</b><small>' + (t.late ? '🔴 เลยกำหนด · ' : '🔵 ') + esc(t.due || 'ไม่ระบุ Due') + '</small></li>'; }).join('') + '</ul>' : '<p class="vo-ok">✅ ไม่มีงานค้างใน Tracker</p>';
+    side.innerHTML = '<div class="vo-prof"><div class="vo-phd">' + avHtml +
+      '<div class="vo-pnm"><h4>' + esc(a.nick) + (a.isMe ? ' <small>(คุณ)</small>' : '') + (a.liveTracked ? ' <small style="color:#16a34a">● Live</small>' : '') + '</h4><span>' + esc(a.name) + '</span>' +
+      '<div class="vo-pbadge" style="--vc:' + esc(a.statusCol) + '">' + esc(a.statusTxt) + ' · ' + esc(locLabel) + '</div></div>' +
+      '<button type="button" class="vo-x" data-vo="close-card" aria-label="ปิด">✕</button></div>' +
+      '<div class="vo-psec"><h5>📊 งาน Tracker (' + a.tasks.open + ' ค้าง' + (a.tasks.late ? ' · เลย ' + a.tasks.late : '') + ')</h5>' + taskHtml + '</div>' +
+      teamsRow(a) + '<div class="vo-pacts"><button type="button" class="btn-p" data-vo-desk="' + esc(a.deskKey) + '">🖥️ เปิด/แชร์หน้าจอคอม ' + esc(a.nick) + '</button>' +
+        (!a.isMe ? '<button type="button" class="btn-g" data-vo-knock="' + esc(a.nick) + '">👋 เคาะโต๊ะทักทาย ' + esc(a.nick) + '</button>' : '') +
+        '<button type="button" class="btn-g" data-vo="open-work">📥 เปิดหน้างานของฉัน</button></div></div>';
+  }
+
+  function walkMeTo(wx, wz, opts) {
+    var me = actors.filter(function (a) { return a.isMe; })[0]; if (!me) return;
+    var nx = Math.max(W_MIN_X, Math.min(W_MAX_X, wx)), nz = Math.max(W_MIN_Z, Math.min(W_MAX_Z, wz));
+    var path = buildDoorwayPath(me.x, me.z, nx, nz); backCam();
+    startGuide(nx, nz, opts);
+    me.path = path; me.tx = path[0].x; me.tz = path[0].z; me.targetYaw = null;
+    if (myPref.sit) { myPref.sit = false; myPref.sitAct = ''; activeSeatInfo = null; me.sit = false; updateDockToggles(); renderSeatActionBar(); }
+    myPref.x = Number(nx.toFixed(1)); myPref.z = Number(nz.toFixed(1)); myPref.customPos = true; myPref.manual = true;
+    if (opts && opts.status) myPref.status = opts.status;
+    if (opts && opts.roomId !== undefined) myPref.roomId = opts.roomId;
+    if (opts && opts.lineNo !== undefined) myPref.lineNo = opts.lineNo;
+    if (rippleMesh) { rippleMesh.position.set(nx, 0.26, nz); rippleStart = performance.now(); }
+    savePref(); syncWorld(false); updateMyZoneFromPos({ x: nx, z: nz, zone: me.zone, roomId: me.roomId, lineNo: me.lineNo }); pushMyLive(false);
+  }
+  function routeMe() {
+    var me = actors.filter(function (a) { return a.isMe; })[0]; if (!me || Math.hypot(me.tx - me.x, me.tz - me.z) < 1) return;
+    var gx = me.tx, gz = me.tz, p = buildDoorwayPath(me.x, me.z, gx, gz), end = p[p.length - 1];
+    if (me.sit && (!end || Math.hypot(end.x - gx, end.z - gz) > 0.1)) p.push({ x: gx, z: gz }); /* the last step onto the seat */
+    if (p.length) { me.path = p; me.tx = p[0].x; me.tz = p[0].z; }
+  }
+  function setMyStatus(modeId) {
+    var sm = STATUS_MODES.filter(function (m) { return m.id === modeId; })[0]; if (!sm) return;
+    myPref.status = sm.id; myPref.manual = true; myPref.customPos = false; myPref.x = null; myPref.z = null;
+    if (myPref.sit) { myPref.sit = false; myPref.sitAct = ''; activeSeatInfo = null; renderSeatActionBar(); }
+    guide = null; actors.forEach(function (a) { if (a.isMe) a.path = null; }); savePref(); syncStatusUi();
+    syncWorld(false); routeMe(); if (camMode === 'orbit') focusZone3D(sm.zone); pushMyLive(true);
+  }
+
+  /* ---------- Build DOM Shell & Interactions ---------- */
+  function buildView() {
+    var vw = D.getElementById('viewVOffice'); if (vw) return vw;
+    if (W.innerWidth <= 768 || W.innerHeight <= 480) showMiniMap = false;
+    vw = D.createElement('div'); vw.id = 'viewVOffice'; vw.className = 'vo-view'; vw.style.display = 'none';
+    vw.innerHTML =
+      '<header class="vo-hd vo-hd-slim">' +
+        '<div class="vo-row1">' +
+          '<div class="vo-title"><h1>🏢<span> Virtual Office 3D</span></h1><span class="vo-live" title="Live Multi-Browser Tracking"><i></i>Live</span><div class="vo-roster" aria-label="ทีมออนไลน์"></div></div>' +
+          '<div class="vo-topbtns">' +
+            '<button type="button" class="vo-qbtn vo-mibtn" data-vo-pop="mission" aria-expanded="false" title="ภารกิจวันนี้จากงานจริง · Gemba Walk · Asakai · ย้อนดู %OEE">🎯 <span>ภารกิจ</span><em class="vo-mi-n" hidden>0</em></button>' +
+            '<button type="button" class="vo-qbtn" data-vo-pop="go" aria-expanded="false" title="หาไลน์ เพื่อน หรือห้อง (ปุ่ม /) · ไปที่โซน ห้องประชุม หรือไลน์ผลิต">🧭 <span>ไปที่…</span></button>' +
+            '<button type="button" class="vo-qbtn" data-vo-pop="view" aria-expanded="false" title="เปลี่ยนมุมมองกล้อง (ปุ่ม V)">🎥 <span class="vo-viewlbl">บุคคลที่ 3</span></button>' +
+            '<button type="button" class="vo-qbtn" data-vo-pop="menu" aria-expanded="false" title="จอ TV โน้ต ถ่ายรูป แต่งตัว ตั้งค่า">☰ <span>เมนู</span></button>' +
+            '<button type="button" class="vo-qbtn vo-fsbtn" data-vo-cam="fs" title="เต็มจอ (Esc เพื่อออก)">⛶ เต็มจอ</button>' +
+          '</div>' +
+        '</div>' +
+      '</header>' +
+      '<div class="vo-stage">' +
+        '<canvas class="vo-cv" aria-label="โลก 3 มิติ Virtual Office ทีม QE Electronics"></canvas>' +
+        '<div class="vo-flash" aria-hidden="true"></div>' +
+        '<div class="vo-andon-bar" aria-live="polite" title="สถานะ Digital Andon 24 ไลน์ผลิต (คลิกเพื่อบินไปดูไลน์ที่มีปัญหา)"></div>' +
+        '<div class="vo-mm' + (showMiniMap ? ' open' : '') + '" aria-label="แผนที่ย่อ Mini-Map Radar">' +
+          '<button type="button" class="vo-mm-hd" data-vo="toggle-mm" title="พับ/เปิดแผนที่ย่อ">🧭 เรดาร์ <i>▾</i></button>' +
+          '<canvas class="vo-mm-cv" width="176" height="114" title="คลิกเพื่อเดินไปยังตำแหน่งนั้น (มีเส้น GPS นำทาง)"></canvas>' +
+        '</div>' +
+        '<div class="vo-next" role="region" aria-label="สิ่งที่ควรทำต่อ"></div>' +
+        '<div class="vo-coach" role="region" aria-label="สอนใช้ Virtual Office" aria-live="polite"></div>' +
+        '<div class="vo-joy" aria-label="จอยสติ๊กเดินบนมือถือ"><div class="vo-joy-knob"></div></div>' +
+        '<div class="vo-guide" aria-label="เส้นนำทาง"></div>' +
+        '<div class="vo-zhud" aria-live="polite"></div>' +
+        '<div class="vo-knock-box" aria-live="polite"></div>' +
+        '<div class="vo-seatbar" aria-live="polite"></div>' +
+        '<div class="vo-prox" aria-live="polite"></div>' +
+        '<div class="vo-chatbox" aria-label="แชตแคมปัส">' +
+          '<div class="vo-chd"><b>💬 แชตแคมปัส (Live)</b><button type="button" class="vo-x" data-vo="toggle-chat" aria-label="ปิดแชต">✕</button></div>' +
+          '<div class="vo-cfeed"></div>' +
+          '<form class="vo-cfrm"><input type="text" class="vo-cinp" maxlength="120" placeholder="พิมพ์ข้อความ… (ลอยบนหัวตัวละคร 3D)"><button type="submit" class="vo-csend">ส่ง</button></form>' +
+        '</div>' +
+        '<div class="vo-turn" role="group" aria-label="หมุนตัวละคร"><button type="button" data-dr="left" aria-label="หมุนไปทางซ้าย">↺</button><span>ลากเพื่อหมุน</span><button type="button" data-dr="right" aria-label="หมุนไปทางขวา">↻</button></div>' +
+        '<div class="vo-tools" role="group" aria-label="เครื่องมือจัดโต๊ะ"><button type="button" data-bd="undo" title="ย้อนกลับ (Ctrl+Z)">↶ ย้อน</button><span aria-live="polite"></span><button type="button" data-bd="turn" title="หมุน 90 องศา (ปุ่ม R)">↻ หมุน</button><button type="button" data-bd="drop" title="เก็บเข้าคลัง (ปุ่ม Delete)">🗑️ เก็บ</button></div>' +
+        '<aside class="vo-dr" aria-label="แต่งตัวละครและโต๊ะทำงาน"></aside>' +
+        '<div class="vo-modal" role="dialog" aria-modal="true"></div>' +
+        '<div class="vo-dock" role="toolbar" aria-label="ปุ่มหลักของตัวละคร">' +
+          '<button type="button" class="vo-kbtn vo-stbtn" data-vo-pop="status" aria-expanded="false" title="สถานะของคุณ และย้ายตัวละครไปโซนนั้น"><b>💻</b><span>Office</span></button>' +
+          '<button type="button" class="vo-kbtn" data-vo="toggle-sit" title="นั่ง / ลุกยืน"><b>🪑</b><span>นั่ง</span></button>' +
+          '<button type="button" class="vo-kbtn" data-vo="toggle-hand" title="ยกมือค้าง"><b>✋</b><span>ยกมือ</span></button>' +
+          '<button type="button" class="vo-kbtn vo-chat-btn" data-vo="toggle-chat" title="แชตแคมปัส (Live)"><b>💬</b><span>แชต</span><em class="vo-chat-bd" hidden>0</em></button>' +
+          '<button type="button" class="vo-kbtn" data-vo-pop="emo" aria-expanded="false" title="ส่งอิโมจิลอยบนหัวตัวละคร"><b>😊</b><span>อิโมจิ</span></button>' +
+        '</div>' +
+        '<div class="vo-cam" aria-label="ซูม">' +
+          '<button type="button" data-vo-cam="in" title="ซูมเข้า" aria-label="ซูมเข้า">＋</button>' +
+          '<button type="button" data-vo-cam="out" title="ซูมออก" aria-label="ซูมออก">－</button>' +
+        '</div>' +
+        '<div class="vo-play" role="group" aria-label="โหมดนำชม"></div>' +
+        '<div class="vo-pop" data-pop="mission" role="group" aria-label="ภารกิจ">' +
+          '<h4>🎯 ภารกิจวันนี้ <small>จากงานจริง หายเองเมื่อปิดงาน</small></h4><div class="vo-milist"></div>' +
+          '<h4>🎬 โหมด</h4><div class="vo-plist">' +
+            '<button type="button" data-vo="open-brief">🌅 สรุปวันนี้<small>ประชุม งานครบกำหนด ไลน์ที่ยังไม่มีคนรับ</small></button>' +
+            '<button type="button" data-vo-play="gemba">🏭 Gemba Walk<small></small></button>' +
+            '<button type="button" data-vo="gemba-hist">📜 ประวัติ Gemba Walk<small>บันทึกในเครื่อง 7 วัน + โหลด PNG</small></button>' +
+            '<button type="button" data-vo-play="asakai">☀️ Asakai<small>พาดูทีละเรื่อง</small></button>' +
+            '<button type="button" data-vo-play="replay">⏪ ย้อนดู %OEE<small>สีไลน์ตามวันที่เลือก</small></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="vo-pop" data-pop="go" role="group" aria-label="ไปที่">' +
+          '<h4>🔎 หาด่วน <small><span class="vo-fd-k">ปุ่ม / · </span>กล้องไปหา ตัวละครไม่ย้าย</small></h4>' +
+          '<input type="search" class="vo-fd-q" maxlength="40" autocomplete="off" spellcheck="false" placeholder="เช่น 248 · Mana · ห้อง 11" role="combobox" aria-label="หาไลน์ เพื่อน หรือห้อง" aria-autocomplete="list" aria-expanded="false" aria-controls="voFdL">' +
+          '<ul class="vo-fd-l" id="voFdL" role="listbox" aria-label="ผลการค้นหา" hidden></ul><p class="vo-mut vo-fd-n" role="status" hidden></p>' +
+          '<h4>🚶 เดินไป</h4>' +
+          '<div class="vo-pgrid two"><select class="vo-sel vo-sel-line" aria-label="เดินไปไลน์ Gemba"></select><select class="vo-sel vo-sel-room" aria-label="เดินไปห้องประชุม"></select></div>' +
+          '<h4>📷 เลื่อนกล้องไปดู <small>ตัวละครไม่ย้าย</small></h4>' +
+          '<div class="vo-pgrid">' +
+            '<button type="button" data-vo-focus="all">🗺️ ภาพรวม</button><button type="button" data-vo-focus="office">💻 Office</button><button type="button" data-vo-focus="meeting">🗓️ ประชุม</button>' +
+            '<button type="button" data-vo-focus="gemba">🏭 ไลน์</button><button type="button" data-vo-focus="qc">🔬 QC</button><button type="button" data-vo-focus="rest">🍽️ พัก</button>' +
+          '</div>' +
+          '<h4>🏭 ประเภทเครื่องจักร</h4><p class="vo-legend">' + Object.keys(MACHINE_TYPES).map(function (k) { return '<span><i style="background:' + MACHINE_TYPES[k].acc + '"></i>' + MACHINE_TYPES[k].label + '</span>'; }).join('') + '</p>' +
+        '</div>' +
+        '<div class="vo-pop" data-pop="view" role="group" aria-label="มุมมองกล้อง">' +
+          '<h4>🎥 มุมมอง <small>ปุ่ม V สลับได้</small></h4>' +
+          '<div class="vo-plist">' +
+            '<button type="button" data-vo-cmode="third">🚶 บุคคลที่ 3<small>ลากหมุนและซูมได้ มุมค้างไว้</small></button>' +
+            '<button type="button" data-vo-cmode="orbit">🌐 360°<small>หมุนดูรอบด้าน</small></button>' +
+            '<button type="button" data-vo-cmode="first">👁️ Personal<small>มองจากสายตาตัวละคร</small></button>' +
+          '</div>' +
+          '<p class="vo-keys"><kbd>W A S D</kbd> เดิน · ล้อเมาส์ ซูม · <kbd>Space</kbd> ใช้สิ่งที่อยู่ตรงหน้า · <kbd>/</kbd> หาด่วน · <kbd>Esc</kbd> ปิด/ออก</p>' +
+        '</div>' +
+        '<div class="vo-pop" data-pop="menu" role="group" aria-label="เมนู">' +
+          '<h4>📌 งานของทีม</h4>' +
+          '<div class="vo-pgrid">' +
+            '<button type="button" class="vo-tvbtn" data-vo="open-tv">📺 จอ TV</button><button type="button" class="vo-notebtn" data-vo="open-notes">📝 โน้ต</button><button type="button" class="vo-infobtn" data-vo="toggle-side">📋 สรุป</button>' +
+            '<button type="button" data-vo="open-oee">📈 %OEE/%NG</button><button type="button" data-vo="open-trophy">🏆 ถ้วยรางวัล</button><button type="button" class="vo-photobtn" data-vo="photo">📸 ถ่ายรูป</button>' +
+            '<button type="button" class="vo-bookbtn" data-vo="open-book">📚 สมุดทีม</button><button type="button" data-vo-tour="start">❓ สอนใช้</button>' +
+          '</div>' +
+          '<h4>🎉 กิจกรรมทีม</h4>' +
+          '<div class="vo-pgrid">' +
+            '<button type="button" data-tm="open:lunch">🍱 มื้อเที่ยง</button><button type="button" data-tm="do:brew">☕ ชงกาแฟ</button><button type="button" class="vo-rw" data-tm="do:ring">🔔 ระฆัง</button>' +
+            '<button type="button" data-tm="open:help">🆘 ขอแรง</button><button type="button" data-tm="open:kaizen">⭐ Kaizen</button>' +
+          '</div>' +
+          '<h4>⚙️ ตั้งค่า</h4>' +
+          '<div class="vo-pgrid">' +
+            '<button type="button" class="vo-custbtn" data-vo="toggle-custom">🎨 แต่งตัว</button><button type="button" class="vo-custbtn" data-vo="build-desk">🛠️ จัดโต๊ะ</button>' +
+            '<button type="button" class="vo-sndbtn' + (soundOn ? ' on' : '') + '" data-vo="toggle-sound" title="เปิด/ปิด เสียงแจ้งเตือน (เคาะโต๊ะ/แชต/ประชุม) เสียงเท้า และเสียงปุ่ม">' + (soundOn ? '🔊 เสียง' : '🔇 เงียบ') + '</button>' +
+            '<button type="button" class="vo-perfbtn' + (perfMode === 'eco' ? ' eco' : '') + '" data-vo="toggle-perf" title="สลับโหมดภาพคม (60fps) / ประหยัดแบต (30fps)">' + (perfMode === 'eco' ? '⚡ ประหยัด' : '💎 ภาพคม') + '</button>' +
+            '<button type="button" data-vo-cam="light" title="สลับแสงกลางวัน / แสงเย็น-OT">☀️ กลางวัน</button>' +
+            '<button type="button" class="vo-ambbtn' + (ambOn ? ' on' : '') + '" data-vo="toggle-amb" aria-pressed="' + ambOn + '" title="เสียงไลน์ผลิต ดังขึ้นเมื่อเดินเข้าใกล้">' + ambLabel() + '</button>' +
+          '</div>' +
+          '<div class="vo-pgrid two vo-seas"><select class="vo-sel vo-sel-season" aria-label="เลือกธีมฤดูกาล">' +
+            SEASON_DEFS.map(function (s) { return '<option value="' + s.id + '"' + (seasonTheme === s.id ? ' selected' : '') + '>' + s.label + '</option>'; }).join('') +
+          '</select><button type="button" class="vo-musbtn' + (musState() !== 'off' ? ' on' : '') + '" data-vo="toggle-mus" aria-pressed="' + (musState() !== 'off') + '" title="เพลงเบาๆ ตามธีมที่เลือก หยุดเองเมื่อประชุม โฟกัส ห้ามกวน หรือสลับแท็บ">' + musLabel(musState()) + '</button></div>' +
+        '</div>' +
+        '<div class="vo-pop low" data-pop="status" role="group" aria-label="สถานะของคุณ">' +
+          '<h4>🚶 สถานะของคุณ <small>กดแล้วตัวละครเดินไปโซนนั้น</small></h4>' +
+          '<div class="vo-pgrid">' +
+            STATUS_MODES.map(function (m) { return '<button type="button" data-vo-st="' + m.id + '">' + m.ico + ' ' + m.label + '</button>'; }).join('') +
+          '</div>' +
+          '<form class="vo-msgf"><input type="text" class="vo-msginp" maxlength="36" aria-label="ข้อความสถานะ" placeholder="✎ ข้อความสถานะสั้นๆ…" value="' + esc(myPref.msg || '') + '"><button type="button" class="vo-msgclr" data-vo="clr-msg" title="ล้างข้อความ" aria-label="ล้างข้อความ">✕</button></form>' +
+        '</div>' +
+        '<div class="vo-pop low" data-pop="emo" role="group" aria-label="อิโมจิ">' +
+          '<div class="vo-pemo">' + REACTIONS.map(function (r) { return '<button type="button" class="vo-rbtn" data-vo-rx="' + r.e + '" title="' + r.tip + '" aria-label="' + r.tip + '">' + r.e + '</button>'; }).join('') + '</div>' +
+        '</div>' +
+        '<aside class="vo-side" aria-label="รายละเอียดสมาชิก ห้องประชุม และไลน์ผลิต"></aside>' +
+      '</div>';
+
+    var anchor = D.getElementById('viewHoshin') || D.getElementById('viewMainJobs') || D.getElementById('viewTracker');
+    if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(vw, anchor.nextSibling); else D.body.appendChild(vw);
+
+    var cv = q('.vo-cv', vw);
+    cv.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    cv.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' || e.isPrimary) activePtrs = {}; /* a new first touch: nothing from before counts */
+      activePtrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var pids = Object.keys(activePtrs);
+      if (pids.length === 2) {
+        var p1 = activePtrs[pids[0]], p2 = activePtrs[pids[1]];
+        pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+        pinchStartCam = zoomNow(); drag.down = false; if (dress) dress.grab = -1; return;
+      }
+      camFirst = false; drag.down = true; drag.moved = false; drag.right = (e.button === 2 || e.shiftKey);
+      drag.sx = e.clientX; drag.sy = e.clientY;
+      drag.syaw = dress ? dress.tyaw : camMode === 'orbit' ? camRig.tyaw : camRig.fpYaw;
+      drag.spitch = dress ? dress.tilt : camMode === 'orbit' ? camRig.tpitch : camRig.fpPitch;
+      drag.stx = camRig.ttx; drag.stz = camRig.ttz;
+      cv.setPointerCapture && cv.setPointerCapture(e.pointerId);
+      if (dress && dress.build) { var gi = drag.right ? -1 : bdHit(e); dress.moved = false; dress.grab = gi >= 0 && itemOf(dress.desk.it[gi][0]).at !== 'mat' ? gi : -1; }
+    });
+    cv.addEventListener('pointermove', function (e) {
+      if (activePtrs[e.pointerId]) { activePtrs[e.pointerId].x = e.clientX; activePtrs[e.pointerId].y = e.clientY; }
+      var pids = Object.keys(activePtrs);
+      if (pids.length === 2 && (dress || camMode !== 'first')) {
+        var p1 = activePtrs[pids[0]], p2 = activePtrs[pids[1]];
+        var curD = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+        zoomTo(pinchStartCam * (pinchStartDist / curD));
+        return;
+      }
+      if (drag.down && e.pointerType === 'mouse' && !e.buttons) { drag.down = drag.moved = false; cv.style.cursor = 'grab'; } /* let go outside the window */
+      if (!drag.down) return;
+      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (Math.hypot(dx, dy) > 5) drag.moved = true; if (!drag.moved) return;
+      cv.style.cursor = 'grabbing';
+      if (dress && dress.build) { if (dress.grab >= 0) bdDrag(e); else { dress.tyaw = Math.max(-1.1, Math.min(1.1, drag.syaw - dx * 0.006)); dress.tilt = Math.max(-0.5, Math.min(0.5, drag.spitch + dy * 0.004)); } return; }
+      if (dress) { dress.tyaw = drag.syaw + dx * 0.011; dress.tilt = Math.max(-0.12, Math.min(0.6, drag.spitch + dy * 0.0035)); return; } /* the avatar turns, not the campus */
+      if (camMode === 'orbit') {
+        if (drag.right) {
+          if (guide) guide.follow = false;
+          var panS = camRig.tdist * 0.0016, cy = Math.cos(camRig.yaw), sy = Math.sin(camRig.yaw);
+          camRig.ttx = Math.max(-56, Math.min(56, drag.stx - (dx * cy + dy * sy) * panS));
+          camRig.ttz = Math.max(-36, Math.min(36, drag.stz - (-dx * sy + dy * cy) * panS));
+        } else {
+          camRig.tyaw = drag.syaw - dx * 0.0065;
+          camRig.tpitch = Math.max(0.16, Math.min(1.42, drag.spitch + dy * 0.0055));
+        }
+      } else {
+        camRig.fpYaw = drag.syaw - dx * 0.0055;
+        camRig.fpPitch = camMode === 'third' ? Math.max(0.05, Math.min(1.35, drag.spitch + dy * 0.0055)) : Math.max(-0.45, Math.min(0.55, drag.spitch - dy * 0.0045));
+      }
+    });
+    function releasePtr(e) { delete activePtrs[e.pointerId]; }
+    cv.addEventListener('pointercancel', function (e) { releasePtr(e); drag.down = false; });
+    cv.addEventListener('pointerup', function (e) {
+      releasePtr(e);
+      if (!drag.down) return;
+      var wasDrag = drag.moved; if (wasDrag && !dress && camMode === 'third') { myPref.p3 = Math.round(camRig.fpPitch * 100) / 100; myPref.y3 = Math.round(camRig.fpYaw % (Math.PI * 2) * 100) / 100; savePref(); } drag.down = false; drag.moved = false; cv.style.cursor = 'grab';
+      if (dress && dress.build) { bdUp(); if (!wasDrag) bdTap(e); return; }
+      if (wasDrag || !raycaster || !camera || openPopId) return;
+      var r = cv.getBoundingClientRect();
+      var ndc = new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      var hits = raycaster.intersectObjects(interactables, false);
+      if (dress && !(hits.length && hits[0].object.userData.voKind === 'buddy')) return;
+      if (hits.length) {
+        var ud = hits[0].object.userData;
+        if (ud.voKind === 'buddy') { petBuddy(ud.voRef); return; }
+        if (ud.voKind === 'team') { if (ud.voRef === 'game:') sendReaction('🎮'); else onTeamBtn(ud.voRef); return; }
+        if (ud.voKind === 'boss') { openBossModal(ud.voRef); return; }
+        if (ud.voKind === 'tv') { openWallTvModal(); return; }
+        if (ud.voKind === 'notes') { openStickyNotesModal(); return; }
+        if (ud.voKind === 'trophy') { openTrophyModal(); return; }
+        if (ud.voKind === 'oee-board') { openGembaOeeModal(); return; }
+        if (ud.voKind === 'desk') { openDeskScreenModal(ud.voRef); return; }
+        if (ud.voKind === 'seat') { sitAtFurniture(ud.voRef); return; }
+        if (ud.voKind === 'holo') { var nb = D.getElementById('nvDash'); if (nb) nb.click(); return; }
+        if (ud.voKind === 'actor' || ud.voKind === 'actor-aura') { selectedId = ud.voRef; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); return; }
+        if (ud.voKind === 'room') { var rm = ud.voRef; selectedRoomId = rm.id; selectedId = ''; selectedLineNo = ''; walkMeTo(rm.cx, rm.cz + 1.4, { status: 'meeting', roomId: rm.id, lineNo: '' }); renderInspector(); toggleSide(true); return; }
+        if (ud.voKind === 'line') { var lb = ud.voRef; selectedLineNo = lb.no; selectedId = ''; selectedRoomId = ''; walkMeTo(lb.cx, lb.cz + 2.8, { status: 'gemba', lineNo: lb.no, roomId: '' }); renderInspector(); toggleSide(true); return; }
+      }
+      var pt = new T.Vector3();
+      if (raycaster.ray.intersectPlane(floorPlane, pt)) { toggleSide(false); walkMeTo(pt.x, pt.z); }
+    });
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); var wy = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (wy) zoomTo(zoomNow() * Math.exp(Math.max(-150, Math.min(150, wy)) * 0.001)); }, { passive: false });
+
+    /* Click on Mini-Map Radar to walk with GPS doorway path */
+    var mmCv = q('.vo-mm-cv', vw);
+    if (mmCv) mmCv.addEventListener('click', function (e) {
+      var r = mmCv.getBoundingClientRect();
+      var ux = Math.max(0, Math.min(1, (e.clientX - r.left - 6) / Math.max(1, r.width - 12)));
+      var uz = Math.max(0, Math.min(1, (e.clientY - r.top - 6) / Math.max(1, r.height - 12)));
+      var wx = W_MIN_X + ux * (W_MAX_X - W_MIN_X), wz = W_MIN_Z + uz * (W_MAX_Z - W_MIN_Z);
+      walkMeTo(wx, wz);
+      showZoneBanner('🧭 กำลังนำทางไปยังตำแหน่งที่เลือกบนเรดาร์');
+    });
+
+    /* Mobile Touch Virtual Joystick */
+    var joy = q('.vo-joy', vw), joyKnob = q('.vo-joy-knob', vw), joyPid = null;
+    if (joy && joyKnob) {
+      function updateJoy(e) {
+        var r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, maxR = r.width * 0.38;
+        var dx = e.clientX - cx, dy = e.clientY - cy, d = Math.hypot(dx, dy) || 1, cl = Math.min(maxR, d);
+        var nx = (dx / d) * cl, ny = (dy / d) * cl;
+        joyKnob.style.transform = 'translate(' + nx.toFixed(1) + 'px,' + ny.toFixed(1) + 'px)';
+        joyVec.x = nx / maxR; joyVec.y = ny / maxR;
+      }
+      function endJoy() { joyPid = null; joyVec.x = 0; joyVec.y = 0; joyKnob.style.transform = ''; if (myPref.customPos) { savePref(); pushMyLive(false); } }
+      joy.addEventListener('pointerdown', function (e) { e.stopPropagation(); joyPid = e.pointerId; joy.setPointerCapture && joy.setPointerCapture(e.pointerId); updateJoy(e); });
+      joy.addEventListener('pointermove', function (e) { if (joyPid === e.pointerId) { e.stopPropagation(); updateJoy(e); } });
+      joy.addEventListener('pointerup', function (e) { if (joyPid === e.pointerId) endJoy(); });
+      joy.addEventListener('pointercancel', function (e) { if (joyPid === e.pointerId) endJoy(); });
+    }
+
+    /* The dressing panel keeps the keyboard focus on what was pressed, so the listeners below must not see its clicks */
+    qa('.vo-dr,.vo-turn', vw).forEach(function (el) { el.addEventListener('click', function (e) { e.stopPropagation(); if (e.target.closest('button')) uiTick(); onDress(e); }); });
+    q('.vo-dr', vw).addEventListener('keydown', onDressKey); q('.vo-dr', vw).addEventListener('input', onMotto); q('.vo-dr', vw).addEventListener('focusout', onMottoEnd);
+    qa('.vo-dr,.vo-tools', vw).forEach(function (el) { el.addEventListener('click', function (e) { e.stopPropagation(); onBuild(e); }); });
+
+    var msgF = q('.vo-msgf', vw), msgInp = q('.vo-msginp', vw);
+    function commitMsg() { myPref.msg = (msgInp.value || '').trim().slice(0, 36); savePref(); syncWorld(false); pushMyLive(true); }
+    msgF.addEventListener('submit', function (e) { e.preventDefault(); commitMsg(); msgInp.blur(); });
+    msgInp.addEventListener('change', commitMsg);
+
+    var cFrm = q('.vo-cfrm', vw), cInp = q('.vo-cinp', vw);
+    cFrm.addEventListener('submit', function (e) { e.preventDefault(); if (cInp.value.trim()) { sendCampusChat(cInp.value); cInp.value = ''; } });
+
+    vw.addEventListener('submit', function (e) {
+      if (e.target.classList.contains('vo-tv-frm')) {
+        e.preventDefault();
+        var inp = q('.vo-tv-inp', e.target), txt = (inp && inp.value || '').trim(); if (!txt) return;
+        if (isViewerRole()) return;
+        inp.value = ''; addItem('board', { id: 'b' + Date.now(), text: txt, owner: currentUserNick() || 'ทีม QE', done: false, ts: Date.now() });
+      } else if (e.target.classList.contains('vo-lu-frm')) {
+        e.preventDefault(); var sh = cleanShop(e.target.elements.shop.value), hv = LUNCH.filter(function (l) { return l[2] === sh; })[0]; if (!sh || teamBusy) return;
+        e.target.elements.shop.value = ''; sh = hv ? hv[0] : 'x:' + sh; if (myLunch().toLowerCase() !== sh.toLowerCase()) voteLunch(sh);
+      } else if (e.target.classList.contains('vo-note-frm')) {
+        e.preventDefault();
+        if (isViewerRole()) return;
+        var nt = (e.target.elements.ntext && e.target.elements.ntext.value || '').trim().slice(0, 70); if (!nt) return;
+        var nc = (e.target.elements.ncolor && e.target.elements.ncolor.value) || 'yellow';
+        e.target.elements.ntext.value = ''; playSfx('chat'); addItem('notes', { id: 'n' + Date.now(), text: nt, color: nc, by: currentUserNick() || 'ทีม QE', ts: Date.now() });
+      } else if (e.target.classList.contains('vo-desk-frm')) {
+        e.preventDefault();
+        if (isViewerRole()) return;
+        var dk = e.target.getAttribute('data-desk-key'), ttl = (e.target.elements.title.value || '').trim(), url = (e.target.elements.url.value || '').trim(), fi = e.target.elements.imgfile, prev = sharedDesks[dk] || {}, prevImg = prev.img || '';
+        var sBtn = q('button[type="submit"]', e.target);
+        function finish(imgVal, uploadedNew) {
+          pushSharedDesk(dk, { title: ttl, url: url, img: imgVal, by: currentUserNick() || 'ทีม QE', ts: Date.now() }).then(function (ok) {
+            if (ok && uploadedNew && prevImg && prevImg !== imgVal && isDeskImgPath(prevImg)) deleteDeskImgPath(prevImg);
+            say(ok ? '🖥️ อัปเดตหน้าจอคอม 3 มิติเรียบร้อยแล้ว' : '⚠️ ส่งขึ้น Cloud ไม่สำเร็จ เก็บไว้เฉพาะเครื่องนี้ก่อน');
+          });
+          openDeskScreenModal(dk);
+        }
+        if (fi && fi.files && fi.files[0]) {
+          if (sBtn) { sBtn.disabled = true; sBtn.textContent = 'กำลังอัปโหลดรูป…'; }
+          resizeImageToJpeg(fi.files[0], function (blob, du) {
+            uploadDeskImgBlob(dk, blob).then(function (upPath) {
+              if (upPath) finish(upPath, true);
+              else {
+                sharedDesks[dk] = { title: ttl, url: url, img: du, by: currentUserNick() || 'ทีม QE', ts: Date.now(), lo: 1 };
+                repaint('desk', dk); say('⚠️ อัปโหลดรูปขึ้น Storage ไม่สำเร็จ เก็บไว้เฉพาะเครื่องนี้ก่อน');
+              }
+            });
+          });
+        } else finish(prevImg, false);
+      }
+    });
+
+    vw.addEventListener('keydown', function (e) { if (e.target.classList && e.target.classList.contains('vo-fd-q')) onFindKey(e); });
+    vw.addEventListener('change', function (e) {
+      if (e.target.hasAttribute('data-tv-tog')) { var tid = e.target.getAttribute('data-tv-tog'); var on = !!e.target.checked; changeItem('board', tid, function (it) { it.done = on; return it; }); return; }
+      if (e.target.classList.contains('vo-sel-season')) { applySeasonTheme(e.target.value, false); return; }
+      if (e.target.classList.contains('vo-sel-room') && e.target.value) {
+        var rid = e.target.value, rm = ROOMS.filter(function (r) { return r.id === rid; })[0];
+        if (rm) { walkMeTo(rm.cx, rm.cz + 1.4, { status: 'meeting', roomId: rid, lineNo: '' }); selectedId = ''; selectedLineNo = ''; selectedRoomId = rid; renderInspector(); toggleSide(true); if (camMode === 'orbit') { camRig.ttx = rm.cx; camRig.ttz = rm.cz; camRig.tdist = 22; } }
+        e.target.value = ''; setPop(''); e.target.blur();
+      } else if (e.target.classList.contains('vo-sel-line') && e.target.value) {
+        var lno = e.target.value, bay = LINES.filter(function (b) { return b.no === lno; })[0];
+        if (bay) { walkMeTo(bay.cx, bay.cz + 2.8, { status: 'gemba', lineNo: lno, roomId: '' }); selectedId = ''; selectedRoomId = ''; selectedLineNo = lno; renderInspector(); toggleSide(true); if (camMode === 'orbit') { camRig.ttx = bay.cx; camRig.ttz = bay.cz; camRig.tdist = 20; } }
+        e.target.value = ''; setPop(''); e.target.blur();
+      }
+    });
+
+    vw.addEventListener('input', function (e) { if (e.target.classList.contains('vo-fd-q')) { renderFind(); return; } if (e.target.hasAttribute && e.target.hasAttribute('data-vo-rp') && play && play.type === 'replay') { if (play.timer) toggleRun(); setReplay(+e.target.value); renderPlay(); } });
+    vw.addEventListener('click', function (e) {
+      var pb = e.target.closest && e.target.closest('[data-vo-pop]');
+      if (pb) { var pid = pb.getAttribute('data-vo-pop'); setPop(pid === openPopId ? '' : pid, !e.detail); return; }
+      if (!openPopId) return;
+      var inPop = e.target.closest('.vo-pop');
+      if (!inPop) setPop('');
+      else if (e.target.closest('button') && !e.target.closest('[data-vo="toggle-sound"],[data-vo="toggle-amb"],[data-vo="toggle-mus"],[data-vo="toggle-perf"],[data-vo="clr-msg"],[data-vo-cam],[data-vo-rx],[data-vo-miall]')) setPop('', !e.detail);
+    });
+    vw.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('button') && D.activeElement && D.activeElement.tagName === 'BUTTON') {
+        setTimeout(function () { if (D.activeElement && D.activeElement.tagName === 'BUTTON') D.activeElement.blur(); }, 0);
+      }
+      if (e.target.classList && e.target.classList.contains('vo-modal')) { closeScreenModal(); return; }
+      if (e.target.classList && e.target.classList.contains('vo-zhud-x')) { var zh = q('.vo-zhud', vw); if (zh) zh.classList.remove('show'); return; }
+      var saBtn = e.target.closest && e.target.closest('[data-seat-act]');
+      if (saBtn) {
+        var actId = saBtn.getAttribute('data-seat-act');
+        if (actId === 'stand') { myPref.sit = false; myPref.sitAct = ''; activeSeatInfo = null; savePref(); syncWorld(false); updateDockToggles(); renderSeatActionBar(); pushMyLive(true); return; }
+        if (actId === 'hand') { myPref.hand = !myPref.hand; savePref(); syncWorld(false); updateDockToggles(); renderSeatActionBar(); pushMyLive(true); return; }
+        myPref.sitAct = actId; savePref(); syncWorld(false); renderSeatActionBar();
+        var saObj = SEAT_ACTIONS.filter(function (x) { return x.id === actId; })[0];
+        if (saObj && saObj.rx) sendReaction(saObj.rx); else pushMyLive(true); return;
+      }
+      var tvDel = e.target.closest && e.target.closest('[data-tv-del]');
+      if (tvDel) { if (!isViewerRole()) changeItem('board', tvDel.getAttribute('data-tv-del'), function () { return null; }); return; }
+      var suB = e.target.closest && e.target.closest('[data-share-up]'); if (suB) { shareUp(suB.getAttribute('data-share-up'), suB); return; }
+      var snDel = e.target.closest && e.target.closest('[data-note-del]');
+      if (snDel && !isViewerRole()) { changeItem('notes', snDel.getAttribute('data-note-del'), function () { return null; }); return; }
+      var dClr = e.target.closest && e.target.closest('[data-desk-clr]');
+      if (dClr && !isViewerRole()) {
+        var ck2 = dClr.getAttribute('data-desk-clr'), oldImg = (sharedDesks[ck2] && sharedDesks[ck2].img) || '';
+        pushSharedDesk(ck2, { title: '', url: '', img: '', by: currentUserNick() || '', ts: Date.now() }).then(function (ok) {
+          if (!ok) shareFail();
+          else if (isDeskImgPath(oldImg)) deleteDeskImgPath(oldImg);
+        });
+        openDeskScreenModal(ck2); return;
+      }
+      var cmBtn = e.target.closest && e.target.closest('[data-vo-cmode]'); if (cmBtn) { setCamMode(cmBtn.getAttribute('data-vo-cmode')); return; }
+      var stBtn = e.target.closest && e.target.closest('[data-vo-st]'); if (stBtn) { setMyStatus(stBtn.getAttribute('data-vo-st')); return; }
+      var rxBtn = e.target.closest && e.target.closest('[data-vo-rx]'); if (rxBtn) { sendReaction(rxBtn.getAttribute('data-vo-rx')); return; }
+      var flyBtn = e.target.closest && e.target.closest('[data-vo-fly]'); if (flyBtn) { flyToActor(flyBtn.getAttribute('data-vo-fly')); return; }
+      var akBtn = e.target.closest && e.target.closest('[data-vo-ack]'); if (akBtn) { doAck(akBtn.getAttribute('data-vo-ack'), akBtn.getAttribute('data-no')); return; }
+      var knBtn = e.target.closest && e.target.closest('[data-vo-knock]'); if (knBtn) { sendKnock(knBtn.getAttribute('data-vo-knock')); return; }
+      var tmBtn = e.target.closest && e.target.closest('[data-vo-teams]'); if (tmBtn) { var ta = actors.filter(function (x) { return x.id === tmBtn.getAttribute('data-vo-teams'); })[0]; openTeamsChat(ta, tmBtn.getAttribute('data-how')); return; }
+      var esB = e.target.closest && e.target.closest('[data-vo-esc]'); if (esB) { onEscalate(esB.getAttribute('data-vo-esc'), esB.getAttribute('data-no')); return; }
+      var fdB = e.target.closest && e.target.closest('[data-vo-fd]'); if (fdB) { pickFind(+fdB.getAttribute('data-vo-fd')); return; }
+      var dkBtn = e.target.closest && e.target.closest('[data-vo-desk]'); if (dkBtn) { openDeskScreenModal(dkBtn.getAttribute('data-vo-desk')); return; }
+      var orBtn = e.target.closest && e.target.closest('[data-vo-open-room]'); if (orBtn) { var orm = ROOMS.filter(function (r) { return r.id === orBtn.getAttribute('data-vo-open-room'); })[0]; if (orm) openRoomProjector(orm); return; }
+      var olBtn = e.target.closest && e.target.closest('[data-vo-open-line]'); if (olBtn) { var olb = LINES.filter(function (b) { return b.no === olBtn.getAttribute('data-vo-open-line'); })[0]; if (olb) openLineMonitor(olb); return; }
+      var fBtn = e.target.closest && e.target.closest('[data-vo-focus]'); if (fBtn) { focusZone3D(fBtn.getAttribute('data-vo-focus')); return; }
+      var cBtn = e.target.closest && e.target.closest('[data-vo-cam]');
+      if (cBtn) {
+        var cm = cBtn.getAttribute('data-vo-cam');
+        if (cm === 'in') zoomTo(zoomNow() * 0.8);
+        else if (cm === 'out') zoomTo(zoomNow() * 1.25);
+        else if (cm === 'fit') focusZone3D('all');
+        else if (cm === 'light') cycleLight();
+        else if (cm === 'fs') setFullscreen(!isFs);
+        return;
+      }
+      if (e.target.closest && e.target.closest('[data-vo-miall]')) { miAll = !miAll; renderMissions(); if (!e.detail) { var ma = q('#viewVOffice [data-vo-miall]'); if (ma) setTimeout(function () { ma.focus(); }, 20); } return; }
+      var nxB = e.target.closest && e.target.closest('[data-vo-nx]'); if (nxB) { onNext(nxB.getAttribute('data-vo-nx')); return; }
+      var bfB = e.target.closest && e.target.closest('[data-vo-bf]'); if (bfB) { onBrief(bfB.getAttribute('data-vo-bf')); return; }
+      var bkB = e.target.closest && e.target.closest('[data-vo-book]'); if (bkB) { openBook(bkB.getAttribute('data-vo-book')); return; }
+      var blB = e.target.closest && e.target.closest('[data-vo-bkln]'); if (blB) { closeScreenModal(); goLine(blB.getAttribute('data-vo-bkln')); return; }
+      var toB = e.target.closest && e.target.closest('[data-vo-tour]'); if (toB) { onTour(toB.getAttribute('data-vo-tour')); return; }
+      var miB = e.target.closest && e.target.closest('[data-vo-mi]'); if (miB) { goMission(miB.getAttribute('data-vo-mi')); return; }
+      var pyB = e.target.closest && e.target.closest('[data-vo-play]'); if (pyB) { startPlay(pyB.getAttribute('data-vo-play')); return; }
+      var plB = e.target.closest && e.target.closest('[data-vo-pl]'); if (plB) { onPlayBtn(plB.getAttribute('data-vo-pl')); return; }
+      var cpB = e.target.closest && e.target.closest('[data-vo-copy]'); if (cpB) { copyText(cpB); return; }
+      var gpB = e.target.closest && e.target.closest('[data-vo-gemba-png]'); if (gpB && gpB._rec) { exportGembaPng(gpB._rec); return; }
+      var gwO = e.target.closest && e.target.closest('[data-vo-gw-open]'); if (gwO) { var wid = gwO.getAttribute('data-vo-gw-open'), rec0 = loadGembaHist().filter(function (x) { return x.id === wid; })[0]; if (rec0) openGembaSummaryRec(rec0, true); return; }
+      var lcBtn = e.target.closest && e.target.closest('[data-vo-line-card]'); if (lcBtn) { showLineCard(lcBtn.getAttribute('data-vo-line-card')); return; }
+      var gdBtn = e.target.closest && e.target.closest('[data-vo-guide]');
+      if (gdBtn) { if (gdBtn.getAttribute('data-vo-guide') === 'open') openGuideCard(); else { guide = null; var gm = actors.filter(function (a) { return a.isMe; })[0]; if (gm) { gm.path = null; gm.tx = gm.x; gm.tz = gm.z; } } return; }
+      var rClick = e.target.closest && e.target.closest('[data-vo-room]');
+      if (rClick) { var rid = rClick.getAttribute('data-vo-room'), rm = ROOMS.filter(function (r) { return r.id === rid; })[0]; selectedRoomId = rid; selectedId = ''; selectedLineNo = ''; renderInspector(); toggleSide(true); if (rm && camMode === 'orbit') { camRig.ttx = rm.cx; camRig.ttz = rm.cz; camRig.tdist = 22; } return; }
+      var wrBtn = e.target.closest && e.target.closest('[data-vo-walk-room]');
+      if (wrBtn) { var wrm = ROOMS.filter(function (r) { return r.id === wrBtn.getAttribute('data-vo-walk-room'); })[0]; if (wrm) walkMeTo(wrm.cx, wrm.cz + 1.4, { status: 'meeting', roomId: wrm.id, lineNo: '' }); return; }
+      var wlBtn = e.target.closest && e.target.closest('[data-vo-walk-line]');
+      if (wlBtn) { var wbay = LINES.filter(function (b) { return b.no === wlBtn.getAttribute('data-vo-walk-line'); })[0]; if (wbay) walkMeTo(wbay.cx, wbay.cz + 2.8, { status: 'gemba', lineNo: wbay.no, roomId: '' }); return; }
+
+      if (e.target.closest && e.target.closest('[data-vo-andon-all]')) {
+        andonShowAll = !andonShowAll; renderAndonStrip();
+        var moreB = q('#viewVOffice [data-vo-andon-all]'); if (moreB && !e.detail) moreB.focus();
+        return;
+      }
+      var jlBtn = e.target.closest && e.target.closest('[data-vo-jump-line]');
+      if (jlBtn) {
+        var jno = jlBtn.getAttribute('data-vo-jump-line'), jbay = LINES.filter(function (b) { return b.no === jno; })[0];
+        if (jbay) {
+          playSfx('alert');
+          walkMeTo(jbay.cx, jbay.cz + 2.8, { status: 'gemba', lineNo: jbay.no, roomId: '' });
+          if (guide) { toggleSide(false); if (camMode === 'orbit') camRig.tdist = 24; }
+          else { if (camMode === 'orbit') { camRig.ttx = jbay.cx; camRig.ttz = jbay.cz; camRig.tdist = 18; } openLineMonitor(jbay); }
+        }
+        return;
+      }
+      var tmB = e.target.closest && e.target.closest('[data-tm]'); if (tmB) { onTeamBtn(tmB.getAttribute('data-tm')); return; }
+      var act = e.target.closest && e.target.closest('[data-vo]'); if (!act) return;
+      var k = act.getAttribute('data-vo');
+      if (k === 'open-tv') openWallTvModal();
+      else if (k === 'open-brief') openBrief();
+      else if (k === 'open-book') openBook('');
+      else if (k === 'gemba-hist') openGembaHistoryModal();
+      else if (k === 'gemba-hist-clr') { try { localStorage.removeItem(GEMBA_HIST_KEY); } catch (e) {} say('🗑️ ล้างประวัติ Gemba Walk ในเครื่องแล้ว'); openGembaHistoryModal(); }
+      else if (k === 'open-notes') openStickyNotesModal();
+      else if (k === 'open-trophy') openTrophyModal();
+      else if (k === 'photo') { closeScreenModal(); setTimeout(captureCampusPhoto, 60); }
+      else if (k === 'fireworks') { closeScreenModal(); focusZone3D('all'); triggerCelebrationSalvo(); }
+      else if (k === 'toggle-sound') { soundOn = !soundOn; savePref(); act.classList.toggle('on', soundOn); act.textContent = soundOn ? '🔊 เสียง' : '🔇 เงียบ'; if (soundOn) playSfx('chat'); showZoneBanner(soundOn ? '🔊 เปิดเสียงแจ้งเตือนแล้ว' : '🔇 ปิดเสียงแจ้งเตือนแล้ว'); }
+      else if (k === 'toggle-mus') toggleMusic();
+      else if (k === 'toggle-amb') {
+        ambOn = myPref.amb = !ambOn; savePref(); act.classList.toggle('on', ambOn); act.setAttribute('aria-pressed', String(ambOn)); act.textContent = ambLabel(); ambAt = 0;
+        showZoneBanner(ambOn ? '🏭 เปิดเสียงไลน์แล้ว · เดินเข้าใกล้ไลน์ผลิต เสียงจะดังขึ้น' : '🏭 ปิดเสียงไลน์แล้ว');
+      }
+      else if (k === 'toggle-perf') { perfMode = (perfMode === 'eco' ? 'hq' : 'eco'); savePref(); applyPerfMode(); showZoneBanner(perfMode === 'eco' ? '⚡ โหมดประหยัดแบต (30fps · ปิดเงาหนัก)' : '💎 โหมดภาพคมชัด (60fps · เงาเต็ม)'); }
+      else if (k === 'toggle-mm') { showMiniMap = !showMiniMap; var mmEl = q('.vo-mm', vw); if (mmEl) mmEl.classList.toggle('open', showMiniMap); }
+      else if (k === 'open-oee') openGembaOeeModal();
+      else if (k === 'clr-msg') { msgInp.value = ''; commitMsg(); }
+      else if (k === 'toggle-sit') { myPref.sit = !myPref.sit; if (!myPref.sit) { myPref.sitAct = ''; activeSeatInfo = null; } savePref(); syncWorld(false); updateDockToggles(); renderSeatActionBar(); pushMyLive(true); }
+      else if (k === 'toggle-hand') { myPref.hand = !myPref.hand; savePref(); syncWorld(false); updateDockToggles(); renderSeatActionBar(); pushMyLive(true); }
+      else if (k === 'toggle-custom') toggleCustom(!showCustom);
+      else if (k === 'build-desk') { if (!dress) openMirror(true); }
+      else if (k === 'toggle-chat') toggleMiniChat(!chatOpen);
+      else if (k === 'open-minichat') toggleMiniChat(true);
+      else if (k === 'press-x') triggerPressX();
+      else if (k === 'close-modal') closeScreenModal();
+      else if (k === 'toggle-side') { selectedId = ''; selectedRoomId = ''; selectedLineNo = ''; renderInspector(); toggleSide(!showSide); }
+      else if (k === 'close-card') { selectedId = ''; selectedRoomId = ''; selectedLineNo = ''; toggleSide(false); }
+      else if (k === 'open-work') openWork();
+      else if (k === 'goto-meet') { closeScreenModal(); closeOffice(false); var bM = qa('#qe105Sb .qe105-mid .qe105-it').filter(function (b) { return /ประชุม/.test(b.textContent || ''); })[0]; if (bM) bM.click(); }
+      else if (k === 'goto-initctl') {
+        closeScreenModal(); closeOffice(false);
+        var bJ = D.getElementById('tabJ') || qa('#qe105Sb .qe105-mid .qe105-it').filter(function (b) { return /Main QE Jobs/i.test(b.textContent || ''); })[0];
+        if (bJ) bJ.click();
+        setTimeout(function () { var icBtn = q('[data-mj-tab="initial"]') || qa('#viewMainJobs button').filter(function (x) { return /Initial control/i.test(x.textContent || ''); })[0]; if (icBtn) icBtn.click(); }, 180);
+      }
+    });
+    return vw;
+  }
+
+  function openOffice(no) {
+    no = typeof no === 'string' ? no : '';
+    var vw = buildView();
+    if (!active) { prevViewId = ''; for (var i = 0; i < VIEW_IDS.length; i++) { var el0 = D.getElementById(VIEW_IDS[i]); if (el0 && getComputedStyle(el0).display !== 'none') { prevViewId = VIEW_IDS[i]; break; } } }
+    VIEW_IDS.forEach(function (id) { var el = D.getElementById(id); if (el) el.style.display = 'none'; });
+    qa('#qe105Sb .qe105-it').forEach(function (b) { b.classList.remove('qe105-on'); });
+    qa('.nv-tab.on,.tabbtn.on').forEach(function (b) { b.classList.remove('on'); });
+    var sbBtn = q('#qe105Sb .vo-sbb'); if (sbBtn) sbBtn.classList.add('qe105-on');
+    D.documentElement.classList.remove('qe105-open');
+    vw.style.display = 'flex'; D.body.classList.add('vo-on');
+    active = true; lastTs = 0; showSide = false; toggleSide(false); toggleCustom(false); closeScreenModal();
+    var cv = q('.vo-cv', vw);
+    if (!renderer && cv) build3DCampus(cv);
+    syncWorld(true); syncRendererSize(); renderChatFeed(); updateDockToggles(); updateCamModeButtons(); renderSeatActionBar();
+    if (!ro && W.ResizeObserver) { var stg = q('.vo-stage', vw); if (stg) { ro = new ResizeObserver(syncRendererSize); ro.observe(stg); } }
+    if (meA()) setCamMode('third'); else { focusZone3D('all'); camFirst = true; } renderInspector(); startLiveLoops(); openAt = -1;
+    if (no) setTimeout(function () { openFromLink(no); }, 500);
+    else if (!myPref.tour && !tour) setTimeout(function () { if (active && !tour && !myPref.tour) startTour(); }, 900);
+    cAF(rafId); rafId = rAF(stepLoop); W.scrollTo(0, 0);
+  }
+  function closeOffice(restorePrev) {
+    if (!active) return;
+    closeMirror(); endPlay(true); active = false; ambStop(); musStop(); stopLiveLoops(); setFullscreen(false); D.body.classList.remove('vo-on'); cAF(rafId);
+    var vw = D.getElementById('viewVOffice'); if (vw) vw.style.display = 'none';
+    var sbBtn = q('#qe105Sb .vo-sbb'); if (sbBtn) sbBtn.classList.remove('qe105-on');
+    if (restorePrev !== false && prevViewId) { var prev = D.getElementById(prevViewId); if (prev) prev.style.display = ''; }
+  }
+
+  function ensureSidebar() {
+    var sb = D.getElementById('qe105Sb'); if (!sb) return;
+    if (!sb.querySelector('.vo-sbb')) {
+      var items = qa('.qe105-mid .qe105-it', sb), hoshin = null;
+      for (var i = 0; i < items.length; i++) { if (/Hoshin/i.test(items[i].textContent || '')) { hoshin = items[i]; break; } }
+      var b = D.createElement('button'); b.type = 'button'; b.className = 'qe105-it vo-sbb';
+      b.title = 'Virtual Office 3D — Anime-Realism 360° / บุคคลที่ 3 / Personal View + จอ TV แผนทีม & %OEE/%NG';
+      b.setAttribute('aria-label', 'Virtual Office');
+      b.innerHTML = '<span class="qe105-ic">🏢</span><span class="qe105-tx">Virtual Office</span><span class="qe105-bd" hidden></span>';
+      if (hoshin && hoshin.parentNode) hoshin.parentNode.insertBefore(b, hoshin.nextSibling); else { var mid = q('.qe105-mid', sb); if (mid) mid.appendChild(b); }
+    }
+    qa('.qe105-tl', sb).forEach(function (tl) { if (/^คู่มือ/.test((tl.textContent || '').trim()) && !tl.classList.contains('vo258-sb-hide')) tl.classList.add('vo258-sb-hide'); });
+    var menu = D.getElementById('nvMenu');
+    if (menu && !D.getElementById('vo258HelpMi')) {
+      var hm = D.createElement('button'); hm.type = 'button'; hm.id = 'vo258HelpMi'; hm.className = 'nv-mi';
+      hm.innerHTML = '<span>❓ คู่มือการใช้งาน<small>คู่มือและความหมายของเมนูทั้งหมด</small></span>';
+      hm.addEventListener('click', function () { var hBtn = D.getElementById('nvHelp'); if (hBtn) hBtn.click(); menu.classList.remove('open'); });
+      menu.appendChild(hm);
+    }
+  }
+  D.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target : null; if (!t) return;
+    if (t.closest('.vo-sbb')) { e.preventDefault(); e.stopPropagation(); openOffice(); return; }
+    var otherNav = t.closest('#qe105Sb .qe105-mid .qe105-it:not(.vo-sbb):not(.qe105-tl):not(.lk-sbb),.nv-tab,.tabbtn');
+    if (otherNav && active) closeOffice(true);
+  }, true);
+
+  function setKey(e, down) {
+    if (!active) return;
+    if (down && e.key === 'Escape') {
+      e.preventDefault();
+      if (openPopId) { setPop('', true); return; }
+      if (q('#viewVOffice .vo-modal.open')) { closeScreenModal(); return; }
+      if (dress) { askClose(); return; }
+      if (chatOpen) { toggleMiniChat(false); return; }
+      if (showSide) { toggleSide(false); return; }
+      if (play) { endPlay(); return; }
+      if (myPref.sit) { myPref.sit = false; myPref.sitAct = ''; activeSeatInfo = null; savePref(); syncWorld(false); updateDockToggles(); renderSeatActionBar(); pushMyLive(true); return; }
+      if (camMode === 'first') { setCamMode('third'); return; }
+      if (camBack) { backCam(); return; }
+      if (isFs) { setFullscreen(false); return; }
+      return;
+    }
+    var ae = D.activeElement;
+    if (ae && (/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) || ae.isContentEditable)) return;
+    if (down && dress && dress.build) { bdKey(e); return; }
+    if (down && (dress || e.ctrlKey || e.altKey || e.metaKey)) return; /* leave browser and app shortcuts alone; nobody walks while looking in the mirror */
+    var k = e.key || '', cd = e.code || '';
+    var isSpace = (cd === 'Space' || k === ' ');
+    if (isSpace && ae && ae.closest && ae.closest('button,a[href],summary,[role="button"]')) return; /* Space presses the focused button */
+    if (down && (isSpace || cd === 'KeyX' || k === 'x' || k === 'X')) {
+      e.preventDefault();
+      if (nearTarget) { triggerPressX(); return; }
+      if (isSpace && camMode !== 'first') { setCamMode('first'); showZoneBanner('👁️ เข้าสู่มุมมองด้านใน (Personal View) · เดินด้วย W A S D · กด ESC ออก'); return; }
+      return;
+    }
+    if (down && (cd === 'KeyV' || k === 'v' || k === 'V')) { e.preventDefault(); setCamMode(camMode === 'orbit' ? 'third' : (camMode === 'third' ? 'first' : 'orbit')); return; }
+    if (down && play && play.type === 'asakai' && (cd === 'ArrowRight' || cd === 'ArrowLeft' || cd === 'PageDown' || cd === 'PageUp')) { e.preventDefault(); if (!e.repeat) stepPlay(cd === 'ArrowRight' || cd === 'PageDown' ? 1 : -1); return; }
+    /* Physical key code (KeyW/A/S/D) works seamlessly on BOTH English & Thai keyboard layouts! */
+    if (cd === 'KeyW' || cd === 'ArrowUp' || k === 'ArrowUp' || k === 'w' || k === 'W' || k === 'ไ' || k === '"') { keys.up = down; if (down) e.preventDefault(); }
+    else if (cd === 'KeyS' || cd === 'ArrowDown' || k === 'ArrowDown' || k === 's' || k === 'S' || k === 'ห' || k === 'ฆ') { keys.down = down; if (down) e.preventDefault(); }
+    else if (cd === 'KeyA' || cd === 'ArrowLeft' || k === 'ArrowLeft' || k === 'a' || k === 'A' || k === 'ฟ' || k === 'ฤ') { keys.left = down; if (down) e.preventDefault(); }
+    else if (cd === 'KeyD' || cd === 'ArrowRight' || k === 'ArrowRight' || k === 'd' || k === 'D' || k === 'ก' || k === 'ฏ') { keys.right = down; if (down) e.preventDefault(); }
+    if (!down && myPref.customPos) { savePref(); pushMyLive(false); }
+  }
+  /* A mouse click should not leave the button focused, so Space still opens what is in front of the avatar */
+  D.addEventListener('click', function (e) {
+    if (active && e.target && e.target.closest && e.target.closest('#viewVOffice button')) uiTick();
+    if (!active || !e.detail) return;
+    var b = e.target && e.target.closest ? e.target.closest('#viewVOffice button,#qe105Sb .vo-sbb') : null; if (!b || b.closest('.vo-modal')) return;
+    setTimeout(function () { if (D.activeElement === b) b.blur(); }, 0);
+  });
+  /* bootstrap-v98 takes a dialog inside a closed overlay for an open one and then swallows every Tab. In the office only a dialog that can be seen may hold the Tab key */
+  W.addEventListener('keydown', function (e) {
+    if (e.key === 'Tab' && active && !qa('[role="dialog"][aria-modal="true"]').some(function (d) { return d.getClientRects().length && getComputedStyle(d).visibility !== 'hidden'; })) e.stopPropagation();
+  }, true);
+  W.addEventListener('keydown', onSlash, true); /* before the main search, which also listens to / */
+  D.addEventListener('keydown', function (e) { setKey(e, 1); });
+  D.addEventListener('keyup', function (e) { setKey(e, 0); });
+  W.addEventListener('blur', function () { keys.up = keys.down = keys.left = keys.right = 0; joyVec.x = 0; joyVec.y = 0; });
+  D.addEventListener('visibilitychange', function () {
+    if (D.hidden) { cAF(rafId); rafId = 0; ambStop(); musStop(); }
+    else if (active && !rafId) { lastTs = 0; rafId = rAF(stepLoop); }
+  });
+
+  var tm = 0;
+  function sched() { if (tm) return; tm = setTimeout(function () { tm = 0; ensureSidebar(); }, 80); }
+  function start() { ensureSidebar(); new MutationObserver(sched).observe(D.body, { childList: true, subtree: true }); }
+  if (D.readyState === 'loading') D.addEventListener('DOMContentLoaded', start); else start();
+  if (W.QEVNotify) W.QEVNotify.onKnock = function () { if (active) playSfx('knock'); };
+  W.QEVOffice = {
+    open: openOffice, close: closeOffice, setCamMode: setCamMode, react: sendReaction,
+    openTV: openWallTvModal, openBrief: openBrief, openBook: openBook, openOEE: openGembaOeeModal, openDesk: openDeskScreenModal,
+    setLineState: function (no, st) { lineStateMap[no] = st === 'breakdown' ? 'breakdown' : 'normal'; syncWorld(false); }
+  };
+})();
