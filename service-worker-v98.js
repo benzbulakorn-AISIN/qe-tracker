@@ -1,12 +1,12 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v289-shell-1";
+var CACHE = "qe-elec-tracker-v293-shell-1";
 var SHELL = [
   "./",
   "./index.html",
   "./core-v98.min.css",
   "./sidebar-v118.css",
-  "./ui-system-v287.css",
+  "./ui-system-v293.css",
   "./a11y-labels-v185.js",
   "./voice-ai-v188.js",
   "./ai-attach-v188.js",
@@ -60,8 +60,8 @@ var SHELL = [
   "./status-link-v254.js",
   "./ux-polish-v255.js",
   "./vo-notify-v283.js",
-  "./line-live-v288.js",
-  "./voffice-loader-v280b.js",
+  "./line-live-v293.js",
+  "./voffice-loader-v293.js",
   "./tab-key-v281b.js",
   "./auto-update-v276.js",
   "./automode-off-v221.js",
@@ -92,6 +92,8 @@ var SHELL = [
   "./mywork-ux-v178.js",
   "./meeting-ux-v165.js",
   "./checklist-ux-v168.js",
+  "./tracker-toolbar-v131.js",
+  "./backup-fallback-v133.js",
   "./mainjobs-ux-v181.js",
 ];
 self.addEventListener("install", function (event) {
