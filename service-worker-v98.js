@@ -1,12 +1,12 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v297-shell-1";
+var CACHE = "qe-elec-tracker-v298-shell-1";
 var SHELL = [
   "./",
   "./index.html",
   "./core-v98.min.css",
   "./sidebar-v118.css",
-  "./ui-system-v297.css",
+  "./ui-system-v298.css",
   "./a11y-labels-v185.js",
   "./voice-ai-v188.js",
   "./ai-attach-v188.js",
@@ -46,7 +46,7 @@ var SHELL = [
   "./handy-v237.js",
   "./connect-v238.js",
   "./pcr-sync-v241.js",
-  "./mj-tidy-v242.js",
+  "./mj-tidy-v298.js",
   "./initctl-v256.js",
   "./today-motion-v296.js",
   "./bento-v296.js",
@@ -72,7 +72,7 @@ var SHELL = [
   "./theme-sky-v183.js",
   "./bootstrap-v98.min.js",
   "./owner-names-v297.js",
-  "./core-v125.min.js?v=297",
+  "./core-v125.min.js?v=298",
   "./scheduled-summary-v125.js",
   "./trash-v118.js",
   "./version-v125.js",
@@ -89,7 +89,7 @@ var SHELL = [
   "./today-ux-v145.js",
   "./float-ui-v151.js",
   "./app-version-v143.js",
-  "./tracker-ux-v297.js",
+  "./tracker-ux-v298.js",
   "./mywork-ux-v178.js",
   "./meeting-ux-v165.js",
   "./checklist-ux-v168.js",
