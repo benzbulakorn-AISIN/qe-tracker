@@ -1,6 +1,6 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v304-shell-3";
+var CACHE = "qe-elec-tracker-v305-shell-1";
 var SHELL = [
   "./",
   "./index.html",
