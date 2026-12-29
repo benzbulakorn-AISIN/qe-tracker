@@ -1,6 +1,6 @@
 /*! QE Elec. Daily Job Tracker V135 — compatibility service worker (filename kept for bootstrap-v98) */
 "use strict";
-var CACHE = "qe-elec-tracker-v304-shell-2";
+var CACHE = "qe-elec-tracker-v304-shell-3";
 var SHELL = [
   "./",
   "./index.html",
@@ -61,7 +61,7 @@ var SHELL = [
   "./ux-polish-v255.js",
   "./vo-notify-v283.js",
   "./line-live-v294.js",
-  "./voffice-loader-v293.js",
+  "./voffice-loader-v304b.js",
   "./tab-key-v281b.js",
   "./auto-update-v276.js",
   "./automode-off-v221.js",
