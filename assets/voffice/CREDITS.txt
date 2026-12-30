@@ -1,0 +1,18 @@
+Virtual Office 3D: credits for models and pictures in this folder
+(the same list is in the app: Virtual Office > menu > credits)
+
+Models, Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/)
+Changes: fewer triangles, smaller pictures; colours and materials adjusted to the scene.
+- office-chair.glb  "Office chair gaming chair" by Chenchanchong (https://sketchfab.com/Chenchanchong)
+  https://sketchfab.com/3d-models/office-chair-gaming-chair-c0fbfbd6a3f54dffaba765c52054eb0e
+- robot-arm.glb     "6 Axis Industrial Robot Arm" by Jayson Stauffer (https://sketchfab.com/JaysonStauffer)
+  https://sketchfab.com/3d-models/6-axis-industrial-robot-arm-3ecc74c22c584b2b8295f17dedcdb89f
+- monstera.glb      "Monstera B02" by MozzarellaARC (https://sketchfab.com/mozzarellaARC)
+  https://sketchfab.com/3d-models/monstera-b02-cb9396f16eef466cad54761c99f64d50
+
+Surfaces and sky, Poly Haven, CC0 (public domain)
+- oak-*      https://polyhaven.com/a/oak_wood_planks
+- epoxy-*    https://polyhaven.com/a/brushed_concrete (made grey)
+- asphalt-*  https://polyhaven.com/a/asphalt_01 (made grey)
+- cloth-*    https://polyhaven.com/a/denim_fabric (made grey)
+- sky-day-256.hdr  https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (256 x 128, sun limited)
