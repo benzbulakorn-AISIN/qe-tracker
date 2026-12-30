@@ -16,3 +16,9 @@ Surfaces and sky, Poly Haven, CC0 (public domain)
 - asphalt-*  https://polyhaven.com/a/asphalt_01 (made grey)
 - cloth-*    https://polyhaven.com/a/denim_fabric (made grey)
 - sky-day-256.hdr  https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky (256 x 128, sun limited)
+
+People of the office (vr-*.glb, vr-*.webp)
+- Characters and hair made by Benz (QE Electronics) with VRoid Studio (pixiv Inc., https://vroid.com/en/studio)
+  Changes: fewer triangles, one small grey picture for all; faces and clothes are drawn by voffice-people-v310.js.
+- Six moves (idle, walk, sit, wave, talk, thumbs up): the data used in this project was obtained from mocap.cs.cmu.edu,
+  CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu). Converted with Ara 3D Gen (MIT).
