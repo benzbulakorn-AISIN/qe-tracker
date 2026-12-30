@@ -22,3 +22,7 @@ People of the office (vr-*.glb, vr-*.webp)
   Changes: fewer triangles, one small grey picture for all; faces and clothes are drawn by voffice-people-v310.js.
 - Six moves (idle, walk, sit, wave, talk, thumbs up): the data used in this project was obtained from mocap.cs.cmu.edu,
   CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu). Converted with Ara 3D Gen (MIT).
+
+Spoken lines (voice-*.mp3)
+- Synthetic voices made with AI: Gemini 3.8 Flash TTS in Google AI Studio (voices Achird, Leda, Sulafat, Iapetus). They are not
+  the voices of real people of the team. Cut into sentences, made equally loud and saved as small mp3 files.
