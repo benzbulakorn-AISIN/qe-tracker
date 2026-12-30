@@ -1,0 +1,49 @@
+/* guest-v312: the sign-in card of guest.html, and what a guest does not need inside the Virtual Office */
+html body.g-page{margin:0!important;padding:0!important;max-width:none!important;min-height:100vh;min-height:100dvh;background:#e8eefc;color:#0f172a;font-family:"Segoe UI","Noto Sans Thai","Leelawadee UI",Tahoma,sans-serif;}
+.g-wrap{min-height:100vh;min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;}
+.g-brand{display:flex;align-items:center;gap:10px;margin:0;font-size:16px;font-weight:700;color:#1e293b;}
+.g-brand img{height:22px;width:auto;}
+#gCard{box-sizing:border-box;width:100%;max-width:420px;background:#fff;border:1px solid #d5deef;border-radius:18px;padding:24px;box-shadow:0 12px 34px rgba(30,41,90,.12);}
+/* the tracker styles every form as a card of its own; this page has only one card */
+html body #gCard form{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;}
+#gCard h1{margin:0 0 14px;font-size:22px;line-height:1.35;font-weight:700;outline:none;overflow-wrap:anywhere;}
+#gCard p{margin:0 0 12px;font-size:15px;line-height:1.65;overflow-wrap:anywhere;}
+html body #gCard label,html body #gCard legend{color:#0f172a;display:block;margin:0 0 5px;padding:0;font-size:14px;font-weight:600;}
+#gCard small{font-weight:400;color:#475569;font-size:13px;}
+#gCard input:not([type="radio"]){box-sizing:border-box;width:100%;height:44px;margin:0 0 12px;padding:0 12px;border:1px solid #94a3b8;border-radius:10px;background:#fff;color:#0f172a;font:16px/1.4 inherit;font-family:inherit;}
+#gCard input:focus-visible,#gCard button:focus-visible,#gCard a:focus-visible,#gCard .g-sex input:focus-visible+span{outline:3px solid #818cf8;outline-offset:2px;}
+#gCard fieldset{border:0;margin:0 0 14px;padding:0;min-width:0;}
+#gCard .g-sex{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+#gCard .g-sex label{margin:0;position:relative;}
+#gCard .g-sex input{position:absolute;opacity:0;inset:0;width:100%;height:100%;margin:0;cursor:pointer;}
+#gCard .g-sex span{display:flex;align-items:center;justify-content:center;height:44px;border:1px solid #94a3b8;border-radius:10px;}
+html body #gCard .g-sex input:checked+span{background:#eef2ff;border:2px solid #4338ca;color:#3730a3;}
+#gCard .g-pw{position:relative;}
+#gCard .g-pw input{padding-right:76px;}
+#gCard .g-pw button{position:absolute;right:4px;top:4px;height:38px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#4338ca;font:600 14px inherit;font-family:inherit;cursor:pointer;}
+#gCard .g-go{display:flex;box-sizing:border-box;align-items:center;justify-content:center;width:100%;min-height:48px;margin:4px 0 12px;border:0;border-radius:12px;background:#4338ca;color:#fff;font:700 16px inherit;font-family:inherit;text-decoration:none;cursor:pointer;}
+#gCard .g-go:hover{background:#3730a3;}
+#gCard .g-go:disabled{background:#64748b;cursor:default;}
+#gCard .g-alt{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0;}
+#gCard .g-alt button,#gCard .g-alt a{min-height:40px;padding:0;border:0;background:none;color:#4338ca;font:600 14px/40px inherit;font-family:inherit;line-height:40px;text-decoration:none;cursor:pointer;}
+#gCard .g-alt button:hover,#gCard .g-alt a:hover{text-decoration:underline;}
+#gCard .g-hint{font-size:13.5px;color:#475569;}
+#gCard .g-msg{margin:0 0 10px;font-size:14px;color:#334155;}
+#gCard .g-msg:empty{display:none;}
+#gCard .g-msg.bad{color:#b91c1c;font-weight:600;}
+#gCard .g-steps{list-style:none;margin:0 0 14px;padding:0;}
+#gCard .g-steps li{position:relative;padding:8px 0 8px 32px;font-size:15px;color:#475569;}
+#gCard .g-steps li::before{content:"";position:absolute;left:4px;top:12px;width:14px;height:14px;border-radius:50%;border:2px solid #94a3b8;box-sizing:border-box;}
+#gCard .g-steps li.ok{color:#166534;}
+#gCard .g-steps li.ok::before{background:#16a34a;border-color:#16a34a;}
+#gCard .g-steps li.now{color:#0f172a;font-weight:600;}
+#gCard .g-steps li.now::before{background:#f59e0b;border-color:#f59e0b;}
+.g-spin{width:34px;height:34px;margin:6px 0 12px;border-radius:50%;border:4px solid #c7d2fe;border-top-color:#4338ca;animation:gSpin 1s linear infinite;}
+@keyframes gSpin{to{transform:rotate(360deg);}}
+@media (prefers-reduced-motion:reduce){.g-spin{animation:none;}}
+body.g-in .g-wrap{display:none;}
+/* team tools: a guest has no rights to them, the database refuses as well */
+body.g-in #viewVOffice :is(.vo-mibtn,.vo-qbtn[data-vo-pop="go"],.vo-next,.vo-coach,.vo-side,.vo-knock-box,.vo-pbig,.vo-pg-team,.vo-h-team,[data-vo="build-desk"],[data-vo-tour],[data-vo="goto-initctl"],[data-vo="goto-meet"]){display:none!important;}
+body.g-in #viewVOffice .vo-pz .vo-zl~*{display:none!important;}
+html body.g-in #viewVOffice.vo-ro .vo-custbtn[data-vo="toggle-custom"]{display:flex!important;align-items:center;justify-content:center;}
+html body.g-in #viewVOffice .vo-tv-list input[type="checkbox"]{flex:none!important;width:18px!important;min-width:0!important;}
