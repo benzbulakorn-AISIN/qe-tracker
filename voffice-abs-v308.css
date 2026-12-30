@@ -1,0 +1,50 @@
+/* voffice-abs-v308: the ABS window of the Virtual Office (loaded with voffice-abs-v308.js) */
+html body #viewVOffice .vo-abs{--va-bd:#cbd5e1;--va-bg:#fff;--va-tx:#0f172a;--va-mut:#475569;--va-on:#4338ca;display:grid;gap:8px;color:var(--va-tx);font-size:14px;line-height:1.45}
+html body.neo:not(.holo) #viewVOffice .vo-abs{--va-bd:#475569;--va-bg:#1e293b;--va-tx:#f1f5f9;--va-mut:#cbd5e1;--va-on:#4f46e5}
+html body #viewVOffice .vo-abs .va-bar{display:flex;flex-wrap:wrap;gap:6px}
+html body #viewVOffice .vo-abs .va-sep{flex:0 0 1px;background:var(--va-bd);margin:4px 2px}
+html body #viewVOffice .vo-abs button{min-height:40px;margin:0;padding:6px 11px;border:1px solid var(--va-bd);border-radius:10px;background:var(--va-bg);color:var(--va-tx);font-family:inherit;font-weight:600;font-size:14px;line-height:1.25;box-shadow:none;cursor:pointer}
+html body #viewVOffice .vo-abs button[aria-pressed="true"]{background:var(--va-on);border-color:var(--va-on);color:#fff}
+html body #viewVOffice .vo-abs .va-red{border-color:#ef4444}
+html body #viewVOffice .vo-abs .va-red[aria-pressed="true"]{background:#b91c1c;border-color:#b91c1c}
+html body #viewVOffice .vo-abs button:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+html body #viewVOffice .vo-abs .va-pic{position:relative;overflow:hidden;border:1px solid var(--va-bd);border-radius:12px;background:#fff}
+html body #viewVOffice .vo-abs svg{display:block;width:100%;height:auto;max-height:max(200px,calc(100vh - 390px));user-select:none;-webkit-user-select:none}
+html body #viewVOffice .vo-abs .va-pill{position:absolute;left:8px;top:8px;padding:4px 11px;border:1px solid #cbd5e1;border-radius:99px;background:rgba(255,255,255,.94);color:#0f172a;font-size:13px;pointer-events:none}
+html body #viewVOffice .vo-abs .va-spd,html body #viewVOffice .vo-abs em{font-variant-numeric:tabular-nums}
+html body #viewVOffice .vo-abs .va-st{color:#15803d;font-weight:700}
+html body #viewVOffice .vo-abs .va-spot{cursor:pointer;outline:none}
+html body #viewVOffice .vo-abs .va-spot:focus-visible .va-dot{stroke:#0ea5e9;stroke-width:4}
+html body #viewVOffice .vo-abs .va-ring{animation:vaRing 1.6s ease-out infinite}
+@keyframes vaRing{0%{transform:scale(1);opacity:.95}100%{transform:scale(2.8);opacity:0}}
+html body #viewVOffice .vo-abs.va-still .va-ring{animation:none;opacity:0}
+html body #viewVOffice .vo-abs .va-side{display:grid;gap:8px;align-content:start;min-width:0}
+html body #viewVOffice .vo-abs p{margin:0}
+html body #viewVOffice .vo-abs .va-tip{padding:7px 11px;border:1px solid var(--va-bd);border-radius:10px;background:var(--va-bg);min-height:3.9em;box-sizing:border-box}
+html body #viewVOffice .vo-abs .va-tele{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+html body #viewVOffice .vo-abs .va-tele button{padding:6px 8px;text-align:left;min-width:0}
+html body #viewVOffice .vo-abs .va-tele span{display:flex;gap:4px;align-items:baseline;font-size:13px}
+html body #viewVOffice .vo-abs .va-tele i{font-style:normal;font-weight:500;color:#0369a1;overflow:hidden;text-overflow:ellipsis}
+html body #viewVOffice .vo-abs .va-tele i.va-direct{color:#0f766e}
+html body.neo:not(.holo) #viewVOffice .vo-abs .va-tele i{color:#7dd3fc}
+html body.neo:not(.holo) #viewVOffice .vo-abs .va-tele i.va-direct{color:#5eead4}
+html body #viewVOffice .vo-abs em{margin-left:auto;font-style:normal;font-weight:600}
+html body #viewVOffice .vo-abs u{display:block;height:7px;margin-top:5px;border-radius:9px;background:var(--va-bd);overflow:hidden;text-decoration:none}
+html body #viewVOffice .vo-abs s{display:block;height:100%;width:100%;border-radius:9px;background:#00a8e8;text-decoration:none}
+html body #viewVOffice .vo-abs .va-leg{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;font-size:13px;color:var(--va-mut)}
+html body #viewVOffice .vo-abs .va-leg i{display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:50%}
+html body #viewVOffice .vo-abs .va-note{font-size:12px;color:var(--va-mut)}
+html body #viewVOffice .vo-abs-wait{min-height:180px;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center}
+@media(max-width:480px){
+  html body #viewVOffice .vo-abs .va-sep{flex-basis:100%;height:0;margin:0}
+  html body #viewVOffice .vo-abs button{padding:6px 9px;font-size:13px}
+  html body #viewVOffice .vo-abs .va-bar button{flex:1 1 40%}
+  html body #viewVOffice .vo-abs .va-tele i{display:none}
+}
+@media(max-height:500px) and (min-width:600px){ /* phone held sideways: picture left, words right */
+  html body #viewVOffice .vo-abs{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:start}
+  html body #viewVOffice .vo-abs .va-bar{grid-column:1/-1}
+  html body #viewVOffice .vo-abs .va-bar button{font-size:13px;padding:5px 9px}
+  html body #viewVOffice .vo-abs .va-tele{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html body #viewVOffice .vo-abs svg{max-height:calc(100vh - 212px)}
+}
