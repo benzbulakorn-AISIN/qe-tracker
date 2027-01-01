@@ -1,0 +1,537 @@
+/* QE Virtual Office v310: the dressing panel with five tabs (the frame of the panel is in ui-system) */
+html body #viewVOffice.vo-dress:not(.vo-build) .vo-dr-tabs{grid-template-columns:repeat(5,minmax(0,1fr));}
+html body #viewVOffice.vo-dress:not(.vo-build) .vo-dr-tabs button{gap:3px;padding:0 2px!important;white-space:nowrap;}
+html body #viewVOffice .vo-dr-act{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 12px;}
+html body #viewVOffice :is(.vo-dr-act button,.vo-dr-chip,.vo-dr-fav button,.vo-dr-wait button){width:auto!important;height:40px!important;min-width:0!important;min-height:40px!important;margin:0!important;padding:0 10px!important;border:1px solid #cbd5e1!important;border-radius:10px!important;background:#fff!important;box-shadow:none!important;color:#1e293b!important;font:inherit;font-size:13px!important;font-weight:700;line-height:1.2;white-space:nowrap;cursor:pointer;}
+html body #viewVOffice :is(.vo-dr-act button,.vo-dr-chip,.vo-dr-fav button):hover{background:#f1f5f9!important;}
+html body #viewVOffice .vo-dr-act button[aria-expanded="true"]{border-color:#ca8a04!important;background:#fef9c3!important;}
+html body #viewVOffice .vo-dr-chips{display:flex;flex-wrap:wrap;gap:7px;}
+html body #viewVOffice .vo-dr-chip{flex:1 1 auto;}
+html body #viewVOffice .vo-dr-chip[aria-pressed="true"]{border-color:#4f46e5!important;background:#eef2ff!important;box-shadow:0 0 0 1px #4f46e5!important;color:#3730a3!important;}
+html body #viewVOffice .vo-dr-fav{margin:0 0 14px;padding:9px 10px;border:1px solid #fde68a;border-radius:12px;background:#fffbeb;}
+html body #viewVOffice .vo-dr-fav div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;margin:0 0 6px;}
+html body #viewVOffice .vo-dr-fav b{font-size:13px;color:#1e293b;}
+html body #viewVOffice .vo-dr-fav p{margin:2px 0 0;}
+html body #viewVOffice .vo-dr-fav button:disabled{opacity:.45;cursor:default;}
+html body #viewVOffice .vo-dr-wait{margin:0 0 12px;padding:8px 10px;border-radius:10px;background:#eef2ff;color:#3730a3;font-size:13px;}
+html body #viewVOffice .vo-dr-wait[hidden]{display:none;}
+html body #viewVOffice .vo-dr-card.off{display:none!important;}
+html body #viewVOffice .vo-dr-rg{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:10px;}
+html body #viewVOffice .vo-dr-rg input{width:100%;height:40px;margin:0;accent-color:#4f46e5;cursor:pointer;}
+html body #viewVOffice .vo-dr-rg output{font-size:14px;font-weight:800;text-align:right;color:#1e293b;}
+/* the free colour: a round swatch with the browser's own colour picker inside */
+html body #viewVOffice .vo-dr-ci{position:relative;flex:none;display:flex;align-items:center;justify-content:center;width:32px;height:32px;box-sizing:border-box;margin:0;border:3px solid #fff;border-radius:50%;background:var(--c,#fff);box-shadow:0 0 0 1px #94a3b8;cursor:pointer;}
+html body #viewVOffice .vo-dr-ci b{font-size:15px;line-height:1;pointer-events:none;}
+html body #viewVOffice .vo-dr-ci.on{box-shadow:0 0 0 3px #4f46e5;}
+html body #viewVOffice .vo-dr-ci input{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer;}
+html body #viewVOffice .vo-dr-ci:focus-within{outline:3px solid #0ea5e9;outline-offset:2px;}
+/* over the picture: try a move, look closer */
+html body #viewVOffice .vo-mir{display:none;position:absolute;z-index:8;top:10px;left:50%;transform:translateX(-50%);gap:2px;box-sizing:border-box;padding:3px;border:1px solid #cbd5e1;border-radius:14px;background:rgba(255,255,255,.95);}
+html body #viewVOffice.vo-dress:not(.vo-build) .vo-mir{display:flex;}
+html body #viewVOffice .vo-mir button{display:flex!important;flex:0 1 auto;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:auto!important;height:44px!important;min-width:44px!important;min-height:44px!important;margin:0!important;padding:0 7px!important;border:0!important;border-radius:11px!important;background:none!important;box-shadow:none!important;color:#334155!important;font:inherit;cursor:pointer;}
+html body #viewVOffice .vo-mir b{font-size:18px;line-height:1.1;}
+html body #viewVOffice .vo-mir span{font-size:11px;font-weight:700;line-height:1.2;white-space:nowrap;}
+html body #viewVOffice .vo-mir button:hover{background:#f1f5f9!important;}
+html body #viewVOffice .vo-mir button[aria-pressed="true"]{background:#e0e7ff!important;color:#3730a3!important;}
+html body #viewVOffice .vo-mir button:focus-visible{outline:3px solid #0ea5e9!important;outline-offset:-2px;}
+html body #viewVOffice .vo-turn .vo-zoomb{width:auto!important;min-width:108px!important;padding:0 12px!important;border-radius:999px!important;font-size:13px!important;white-space:nowrap;}
+@media (max-width:767px),(pointer:coarse){
+  html body #viewVOffice :is(.vo-dr-act button,.vo-dr-chip,.vo-dr-fav button,.vo-dr-wait button){height:44px!important;min-height:44px!important;}
+  html body #viewVOffice.vo-dress:not(.vo-build) .vo-dr-tabs button{flex-direction:column;gap:0;}
+  html body #viewVOffice.vo-dress:not(.vo-build) .vo-dr-tabs button span{font-size:12px;line-height:1.2;}
+  html body #viewVOffice.vo-dress:not(.vo-build) .vo-dr-sw{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;}
+  html body #viewVOffice.vo-dress .vo-dr-ft button{height:44px!important;min-height:44px!important;}
+  html body #viewVOffice .vo-dr-ci{width:44px;height:44px;}
+  html body #viewVOffice .vo-dr-rg input{height:44px;}
+  html body #viewVOffice .vo-turn button{width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;}
+}
+@media (max-width:420px){html body #viewVOffice .vo-turn>span{display:none;}html body #viewVOffice .vo-mir button{padding:0 4px!important;}}
+html body.neo:not(.holo) #viewVOffice :is(.vo-dr-act button,.vo-dr-chip,.vo-dr-fav button,.vo-dr-wait button){background:#1e293b!important;border-color:rgba(148,163,184,.4)!important;color:#f1f5f9!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dr-chip[aria-pressed="true"]{border-color:#818cf8!important;background:#312e81!important;box-shadow:0 0 0 1px #818cf8!important;color:#e0e7ff!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dr-fav{background:#292524;border-color:#854d0e;}
+html body.neo:not(.holo) #viewVOffice .vo-dr :is(.vo-dr-fav b,.vo-dr-rg output){color:#f8fafc;}
+html body.neo:not(.holo) #viewVOffice .vo-dr .vo-dr-wait{background:#312e81;color:#e0e7ff;}
+html body.neo:not(.holo) #viewVOffice .vo-dr-ci{border-color:#0f172a;}
+
+/* ===== the action wheel: round buttons in the lower right corner, like the skills of a game; the lower edge is for notices, the action beside you and captions ===== */
+html body #viewVOffice .vo-dock,html body.vo-on #viewVOffice .vo-dock,html body:not(.vo-fs) #viewVOffice .vo-dock,html body #viewVOffice .vo-dock.sit{
+  position:absolute!important;left:auto!important;right:0!important;top:auto!important;bottom:0!important;transform:none!important;display:block!important;
+  width:206px!important;max-width:none!important;height:206px!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+  background:none!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;overflow:visible!important;pointer-events:none;
+}
+html body #viewVOffice .vo-dock::before{content:"";position:absolute;right:-108px;bottom:-108px;width:308px;height:308px;box-sizing:border-box;border:1px solid rgba(255,255,255,.55);border-radius:50%;background:radial-gradient(circle,rgba(15,23,42,.30) 0 34%,rgba(15,23,42,.16) 70%,rgba(15,23,42,.05));}
+html body #viewVOffice .vo-dock.sit::before{right:-172px;bottom:-172px;width:436px;height:436px;}
+html body #viewVOffice .vo-dock .vo-seatgrp,html body #viewVOffice .vo-dock.sit .vo-seatgrp{display:contents!important;}
+html body #viewVOffice .vo-dock .vo-kbtn,html body.vo-on #viewVOffice .vo-dock .vo-kbtn,html body #viewVOffice .vo-dock.sit .vo-kbtn{
+  position:absolute!important;box-sizing:border-box;width:60px!important;min-width:60px!important;height:60px!important;min-height:60px!important;margin:0!important;padding:0!important;gap:0;pointer-events:auto;
+  border:2px solid #c7d2fe!important;border-radius:50%!important;background:rgba(255,255,255,.95)!important;color:#1e293b!important;box-shadow:0 5px 14px rgba(15,23,42,.28)!important;transition:transform .14s ease;
+}
+html body #viewVOffice .vo-dock .vo-kbtn b{font-size:20px!important;line-height:23px!important;}
+html body #viewVOffice .vo-dock .vo-kbtn span{max-width:54px;font-size:12px;line-height:15px;}
+html body #viewVOffice .vo-dock .vo-kbtn:hover{transform:scale(1.07);border-color:#6366f1!important;}
+html body #viewVOffice .vo-dock .vo-kbtn:active{transform:scale(.95);}
+html body #viewVOffice .vo-dock .vo-kbtn:focus-visible{outline:3px solid #0ea5e9!important;outline-offset:2px;}
+html body #viewVOffice .vo-dock .vo-kbtn.on,html body #viewVOffice .vo-dock .vo-kbtn[aria-expanded="true"]{background:#e0e7ff!important;border-color:#4f46e5!important;color:#3730a3!important;}
+html body #viewVOffice .vo-dock .vo-stbtn{right:138px;bottom:16px;}
+html body #viewVOffice .vo-dock [data-vo="toggle-chat"]{right:77px;bottom:122px;}
+html body #viewVOffice .vo-dock [data-vo-pop="emo"]{right:16px;bottom:138px;}
+html body #viewVOffice .vo-dock [data-vo="toggle-sit"],html body.vo-on #viewVOffice .vo-dock [data-vo="toggle-sit"],html body #viewVOffice .vo-dock.sit [data-vo="toggle-sit"]{
+  right:8px;bottom:8px;width:76px!important;min-width:76px!important;height:76px!important;min-height:76px!important;border:3px solid #fff!important;background:linear-gradient(145deg,#6366f1,#4338ca)!important;color:#fff!important;
+}
+html body #viewVOffice .vo-dock [data-vo="toggle-sit"] b{font-size:27px!important;line-height:30px!important;}
+html body #viewVOffice .vo-dock [data-vo="toggle-sit"] span{font-size:13px;line-height:17px;}
+html body #viewVOffice .vo-dock .vo-seatgrp .vo-kbtn,html body #viewVOffice .vo-dock.sit .vo-seatgrp .vo-kbtn{width:56px!important;min-width:56px!important;height:56px!important;min-height:56px!important;border-color:#99f6e4!important;}
+html body #viewVOffice .vo-dock.sit .vo-seatgrp .vo-kbtn.on{border-color:#0d9488!important;background:#ccfbf1!important;color:#115e59!important;}
+html body #viewVOffice .vo-seatgrp .vo-kbtn:nth-child(1){right:194px;bottom:89px;}
+html body #viewVOffice .vo-seatgrp .vo-kbtn:nth-child(2){right:152px;bottom:152px;}
+html body #viewVOffice .vo-seatgrp .vo-kbtn:nth-child(3){right:89px;bottom:194px;}
+html body #viewVOffice .vo-dock .vo-kbtn .vo-chat-bd,html body #viewVOffice .vo-dock.sit .vo-kbtn .vo-chat-bd{top:-4px;right:-2px;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn{background:rgba(15,23,42,.92)!important;border-color:rgba(129,140,248,.55)!important;color:#e2e8f0!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn.on,html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn[aria-expanded="true"]{background:#312e81!important;border-color:#a5b4fc!important;color:#e0e7ff!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dock [data-vo="toggle-sit"]{background:linear-gradient(145deg,#6366f1,#3730a3)!important;border-color:#c7d2fe!important;color:#fff!important;}
+/* zoom stands above the wheel */
+html body #viewVOffice .vo-cam,html body.vo-on #viewVOffice .vo-cam{right:24px!important;bottom:212px!important;}
+html body #viewVOffice.vo-sitting .vo-cam,html body.vo-on #viewVOffice.vo-sitting .vo-cam{right:14px!important;bottom:258px!important;}
+/* the lower edge: only what is happening now */
+html body #viewVOffice .vo-zhud{top:auto!important;bottom:66px;max-width:min(560px,calc(100% - 470px));}
+html body:not(.vo-fs) #viewVOffice .vo-prox,html body.vo-fs #viewVOffice .vo-prox{bottom:14px!important;max-width:calc(100% - 440px);}
+html body:not(.vo-fs) #viewVOffice .vo-pop.low,html body.vo-fs #viewVOffice .vo-pop.low,html body #viewVOffice .vo-pop.low{left:auto;right:212px;bottom:14px!important;transform:none;}
+html body #viewVOffice.vo-sitting .vo-pop.low{right:262px!important;}
+html body:not(.vo-fs) #viewVOffice .vo-chatbox,html body.vo-fs #viewVOffice .vo-chatbox{bottom:14px!important;}
+@media (max-width:900px){html body #viewVOffice .vo-zhud{bottom:214px;max-width:calc(100% - 150px);}html body:not(.vo-fs) #viewVOffice .vo-prox,html body.vo-fs #viewVOffice .vo-prox{bottom:214px!important;max-width:calc(100% - 150px)!important;}}
+@media (max-width:768px){
+  html body #viewVOffice .vo-joy{left:14px;bottom:20px;}
+  html body #viewVOffice .vo-guide{bottom:214px;}
+  html body:not(.vo-fs) #viewVOffice .vo-prox.show,html body.vo-fs #viewVOffice .vo-prox.show{left:8px!important;right:76px!important;width:fit-content;max-width:none!important;margin:0 auto;transform:none!important;bottom:214px!important;}
+  html body #viewVOffice .vo-guide.show~.vo-prox.show{bottom:260px!important;}
+  html body #viewVOffice.vo-sitting .vo-prox.show{bottom:262px!important;}
+  html body #viewVOffice .vo-zhud{top:calc(var(--vo-ab,60px) + 140px)!important;bottom:auto;max-width:calc(100% - 24px);}
+  html body #viewVOffice .vo-pop.low,html body:not(.vo-fs) #viewVOffice .vo-pop.low,html body #viewVOffice.vo-sitting .vo-pop.low{left:8px!important;right:8px!important;width:auto;bottom:212px!important;max-height:calc(100% - 224px);}
+  html body #viewVOffice.vo-sitting .vo-pop.low{bottom:260px!important;max-height:calc(100% - 272px);}
+}
+@media (max-height:480px) and (orientation:landscape){
+  html body.vo-on #viewVOffice .vo-cam,html body.vo-on #viewVOffice.vo-sitting .vo-cam{flex-direction:row;right:206px!important;bottom:8px!important;}
+  html body.vo-on #viewVOffice.vo-sitting .vo-cam{right:256px!important;}
+  html body.vo-on #viewVOffice .vo-joy{left:12px;bottom:12px;}
+  html body.vo-on #viewVOffice .vo-prox,html body.vo-on #viewVOffice .vo-prox.show{left:104px!important;right:216px!important;bottom:62px!important;max-width:none!important;width:fit-content;margin:0 auto;}
+  html body.vo-on #viewVOffice.vo-sitting .vo-prox.show{right:266px!important;}
+  html body.vo-on #viewVOffice .vo-zhud{top:48px!important;bottom:auto;}
+  html body.vo-on #viewVOffice .vo-pop.low,html body.vo-on #viewVOffice.vo-sitting .vo-pop.low{left:auto!important;right:212px!important;width:318px;bottom:8px!important;max-height:calc(100% - 16px);}
+}
+@media (prefers-reduced-motion:reduce){html body #viewVOffice .vo-dock .vo-kbtn{transition:none;}}
+@media (min-width:769px){html body:not(.vo-fs) #viewVOffice .vo-custom,html body.vo-fs #viewVOffice .vo-custom{right:214px;bottom:14px!important;}}
+html body #viewVOffice .vo-csend{flex:0 0 auto!important;min-width:48px!important;white-space:nowrap;}
+
+/* the map: small in the corner, large in its own window */
+html body #viewVOffice .vo-mm-cv{cursor:zoom-in;}
+html body #viewVOffice .vo-mm-cv:focus-visible{outline:3px solid #0ea5e9;outline-offset:-3px;}
+html body #viewVOffice .vo-mm-big{display:none;position:absolute;right:5px;bottom:5px;width:22px;height:22px;border-radius:7px;background:rgba(15,23,42,.82);color:#fff;font-size:14px;line-height:22px;text-align:center;pointer-events:none;}
+html body #viewVOffice .vo-mm.open .vo-mm-big{display:block;}
+html body #viewVOffice .vo-map{display:grid;gap:8px;font-size:14px;color:#0f172a;}
+html body #viewVOffice .vo-map-bar{display:flex;flex-wrap:wrap;gap:6px;}
+html body #viewVOffice .vo-map button{min-height:44px;margin:0;padding:6px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#0f172a;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:none;cursor:pointer;}
+html body #viewVOffice .vo-map button[aria-pressed="true"],html body #viewVOffice .vo-map .btn-p{border-color:#4338ca;background:#4338ca;color:#fff;}
+html body #viewVOffice .vo-map-box{position:relative;height:min(58vh,560px);min-height:180px;overflow:hidden;border:1px solid #94a3b8;border-radius:12px;background:#a9d48f;}
+html body #viewVOffice .vo-map-cv{display:block;width:100%;height:100%;cursor:grab;touch-action:none;}
+html body #viewVOffice .vo-map-cv:active{cursor:grabbing;}
+html body #viewVOffice .vo-map-cv:focus-visible{outline:3px solid #0ea5e9;outline-offset:-3px;}
+html body #viewVOffice .vo-map-z{position:absolute;right:8px;top:8px;display:grid;gap:6px;}
+html body #viewVOffice .vo-map-z button{width:44px;padding:0;font-size:18px;box-shadow:0 2px 8px rgba(15,23,42,.24);}
+html body #viewVOffice .vo-map-card{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:46px;}
+html body #viewVOffice .vo-map-card>div{flex:1 1 180px;min-width:0;}
+html body #viewVOffice .vo-map-card b,html body #viewVOffice .vo-map-card span{display:block;}
+html body #viewVOffice .vo-map-card b{font-size:16px;}
+html body #viewVOffice .vo-map-card span i{display:inline-block;width:11px;height:11px;margin-right:6px;border-radius:3px;}
+html body #viewVOffice .vo-map-card span i.r{border-radius:50%;}
+html body #viewVOffice .vo-map-leg{display:flex;flex-wrap:wrap;gap:6px 14px;padding-top:8px;border-top:1px solid #cbd5e1;font-size:13px;}
+html body #viewVOffice .vo-map-leg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;}
+html body #viewVOffice .vo-map-leg u{width:20px;height:20px;border-radius:50%;border:2px solid #16a34a;background:#4f46e5;color:#fff;font-size:11px;font-weight:800;line-height:20px;text-align:center;text-decoration:none;}
+html body #viewVOffice .vo-map-leg u.off{border-color:#475569;background:#7b8794;}
+html body #viewVOffice .vo-map-leg u.me{border-color:#bfdbfe;background:#1d4ed8;}
+html body #viewVOffice .vo-map-leg i{width:22px;height:14px;border:2px solid;border-radius:3px;color:#b91c1c;font-size:11px;font-style:normal;font-weight:900;line-height:14px;text-align:center;}
+html body.neo:not(.holo) #viewVOffice .vo-map{color:#f1f5f9;}
+html body.neo:not(.holo) #viewVOffice .vo-map button:not([aria-pressed="true"]):not(.btn-p){border-color:#475569;background:#1e293b;color:#f1f5f9;}
+@media(max-width:600px){html body #viewVOffice .vo-map-box{height:46vh;}html body #viewVOffice .vo-map-bar button{flex:1 1 auto;padding:6px 8px;}html body #viewVOffice .vo-map-card button{flex:1 1 auto;}html body #viewVOffice .vo-map-leg{font-size:12px;gap:5px 10px;}}
+@media(max-height:500px) and (min-width:600px){html body #viewVOffice .vo-map{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-content:start;}html body #viewVOffice .vo-map-box{grid-column:1;grid-row:1/4;height:calc(100vh - 116px);}}
+
+/* the four groups of the wheel: violet = go somewhere, teal = the body, amber = feelings, blue = chat */
+html body #viewVOffice .vo-dock .vo-posebtn{right:122px;bottom:77px;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-stbtn{border-color:#8b5cf6!important;background:#f5f3ff!important;color:#4c1d95!important;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-posebtn{border-color:#0d9488!important;background:#f0fdfa!important;color:#115e59!important;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-chat-btn{border-color:#0284c7!important;background:#f0f9ff!important;color:#075985!important;}
+html body #viewVOffice .vo-dock .vo-kbtn[data-vo-pop="emo"]{border-color:#d97706!important;background:#fffbeb!important;color:#78350f!important;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-stbtn[aria-expanded="true"]{background:#ddd6fe!important;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-posebtn[aria-expanded="true"],html body #viewVOffice .vo-dock .vo-kbtn.vo-posebtn.held{background:#99f6e4!important;}
+html body #viewVOffice .vo-dock .vo-kbtn.vo-chat-btn.on{background:#bae6fd!important;}
+html body #viewVOffice .vo-dock .vo-kbtn[data-vo-pop="emo"][aria-expanded="true"]{background:#fde68a!important;}
+html body #viewVOffice .vo-dock .vo-kbtn kbd{position:absolute;left:-5px;top:-5px;min-width:20px;height:20px;box-sizing:border-box;padding:0 5px;border:0;border-radius:10px;background:#1e293b;color:#fff;font:700 12px/20px inherit;font-family:inherit;text-align:center;}
+html body #viewVOffice .vo-dock .vo-stnow{position:absolute;right:-3px;top:-6px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(15,23,42,.35);font:normal 13px/22px inherit;font-size:13px;text-align:center;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn.vo-stbtn{background:#2e1065!important;color:#ede9fe!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn.vo-posebtn{background:#042f2e!important;color:#ccfbf1!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn.vo-chat-btn{background:#082f49!important;color:#e0f2fe!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dock .vo-kbtn[data-vo-pop="emo"]{background:#451a03!important;color:#fef3c7!important;}
+html body #viewVOffice .vo-pop .vo-pic button{flex-direction:column;gap:1px;min-height:58px!important;position:relative;white-space:nowrap;}
+html body #viewVOffice .vo-pop .vo-pic i{font-style:normal;font-size:22px;line-height:26px;}
+html body #viewVOffice .vo-pop .vo-pic button.on{background:#99f6e4!important;border-color:#0d9488!important;color:#115e59!important;}
+html body #viewVOffice .vo-pop :is(.vo-pic,.vo-zl) kbd{padding:0 6px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#334155;font:600 12px/18px inherit;font-family:inherit;}
+html body #viewVOffice .vo-pop .vo-zl kbd{min-width:24px;box-sizing:border-box;text-align:center;background:#ede9fe;border-color:#c4b5fd;color:#4c1d95;font-size:13px;line-height:22px;margin-right:4px;}
+html body #viewVOffice .vo-pop .vo-zl button{min-height:44px!important;}
+html body #viewVOffice .vo-pop.vo-pz{border-top:4px solid #8b5cf6;}
+html body #viewVOffice .vo-pop.vo-pp{border-top:4px solid #0d9488;}
+html body #viewVOffice .vo-pop.vo-pe{border-top:4px solid #d97706;}
+@media (hover:none){html body #viewVOffice :is(.vo-dock .vo-kbtn,.vo-pop .vo-pic,.vo-pop .vo-zl) kbd{display:none;}html body #viewVOffice .vo-pop .vo-pgrid.two [data-vo-st]{min-height:44px!important;}}
+@media (min-width:901px) and (min-height:481px){html body:not(.vo-fs) #viewVOffice .vo-pop.low,html body.vo-fs #viewVOffice .vo-pop.low,html body #viewVOffice .vo-pop.low{bottom:70px!important;max-height:calc(100% - 130px);overflow:auto;}}
+@media (hover:none){html body #viewVOffice .vo-pop .vo-kb{display:none;}}
+
+/* ===== v311: the bar near a friend stays on one line, on a phone on two tidy lines ===== */
+html body #viewVOffice .vo-prox,html body #viewVOffice .vo-prox.show{flex-wrap:nowrap;box-sizing:border-box;border-radius:22px;overflow:hidden;}
+html body #viewVOffice .vo-prox>*{flex:0 0 auto;white-space:nowrap;}
+html body #viewVOffice .vo-prox .vo-pbtn{display:inline-flex;align-items:center;gap:5px;}
+html body #viewVOffice .vo-prox .vo-pbtn i{font-style:normal;}
+html body #viewVOffice .vo-prox .vo-prox-who u{text-decoration:none;}
+html body #viewVOffice .vo-prox .vo-prox-who b{display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom;}
+html body #viewVOffice .vo-prox.t1 .vo-pbtn:not(.vo-pbtn-x):not(.vo-pbtn-teams)>span,html body #viewVOffice .vo-prox.t1 .vo-pbtn-teams>i,html body #viewVOffice .vo-prox.t1 .vo-prox-who u{display:none;}
+html body #viewVOffice .vo-prox.t2 .vo-pbtn-x{flex:0 1 auto;min-width:0;}
+html body #viewVOffice .vo-prox .vo-pbtn-x>span{overflow:hidden;text-overflow:ellipsis;}
+html body #viewVOffice .vo-pop .vo-sel-voice{margin:0;min-width:0;width:100%;}
+@media (min-width:769px) and (max-width:900px) and (min-height:481px){html body:not(.vo-fs) #viewVOffice .vo-prox,html body.vo-fs #viewVOffice .vo-prox{bottom:14px!important;max-width:calc(100% - 440px)!important;}}
+@media (max-width:768px) and (min-height:481px){
+  html body #viewVOffice .vo-prox,html body #viewVOffice .vo-prox.show{flex-wrap:wrap;justify-content:center;border-radius:18px;padding:6px!important;}
+  html body #viewVOffice .vo-prox .vo-pbtn,html body #viewVOffice .vo-prox .vo-pbtn-x{white-space:nowrap;max-width:100%;height:36px!important;padding:0 10px!important;}
+  html body #viewVOffice .vo-prox .vo-pbtn-x{flex:0 1 auto;min-width:0;}
+  html body #viewVOffice .vo-prox .vo-prox-who b{max-width:96px;}
+  html body #viewVOffice .vo-prox .vo-prox-who u{display:none;}
+}
+
+/* ===== v312: the list of guests for an admin ===== */
+html body #viewVOffice .vo-ga{list-style:none;margin:0 0 12px;padding:0;}
+html body #viewVOffice .vo-ga li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;padding:10px 0;border-bottom:1px solid rgba(100,116,139,.28);}
+html body #viewVOffice .vo-ga li>div{min-width:0;flex:1 1 200px;overflow-wrap:anywhere;}
+html body #viewVOffice .vo-ga li>span{display:flex;flex-wrap:wrap;gap:8px;}
+html body #viewVOffice .vo-ga small{display:block;font-size:13px;}
+html body #viewVOffice .vo-ga em{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:9px;font-style:normal;font-size:12px;font-weight:700;background:#fef3c7;color:#78350f;}
+html body #viewVOffice .vo-ga em.approved{background:#dcfce7;color:#14532d;}
+html body #viewVOffice .vo-ga em.blocked{background:#e2e8f0;color:#334155;}
+html body #viewVOffice .vo-ga button{min-height:36px;}
+html body #viewVOffice .vo-ga .vo-ga-no{background:#b91c1c!important;border-color:#b91c1c!important;color:#fff!important;}
+html body #viewVOffice .vo-cnote{margin:0;padding:5px 10px;font-size:12px;line-height:1.35;background:#fef3c7;color:#78350f;}
+html body #viewVOffice .vo-cnote[hidden]{display:none;}
+html body #viewVOffice .vo-ga-err{color:#b91c1c;font-weight:700;}
+html body #viewVOffice .vo-stage .vo-pop .vo-pgrid button.vo-gabtn[hidden]{display:none!important;}
+
+/* ===== v313: label that ends focus / do not disturb ===== */
+html body #viewVOffice .vo-quiet[hidden]{display:none!important;}
+html body #viewVOffice .vo-quiet{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:6;display:inline-flex;align-items:center;gap:8px;width:auto!important;min-height:36px!important;height:auto!important;margin:0;padding:4px 6px 4px 14px!important;border:2px solid #6366f1!important;border-radius:99px!important;background:#fff!important;color:#312e81!important;font-family:inherit;font-size:14px!important;font-weight:700;line-height:1.3;white-space:nowrap;box-shadow:0 4px 14px rgba(15,23,42,.25)!important;cursor:pointer;}
+html body #viewVOffice .vo-quiet b{display:grid;place-content:center;width:24px;height:24px;border-radius:50%;background:#4338ca;color:#fff;font-size:13px;}
+html body #viewVOffice .vo-quiet[data-vo-st="dnd"]{border-color:#dc2626!important;color:#991b1b!important;}
+html body #viewVOffice .vo-quiet[data-vo-st="dnd"] b{background:#b91c1c;}
+html body #viewVOffice .vo-quiet:hover{background:#eef2ff!important;}
+html body #viewVOffice .vo-quiet[data-vo-st="dnd"]:hover{background:#fef2f2!important;}
+html body #viewVOffice .vo-quiet:focus-visible{outline:3px solid #0ea5e9!important;outline-offset:2px;}
+html body #viewVOffice:is(.vo-dress,.vo-show,.vo-playing) .vo-quiet{display:none!important;}
+/* ===== v313: the chat box for a moment ===== */
+html body #viewVOffice .vo-chatbox.peek:not(.open){display:flex;height:auto;max-height:230px;cursor:pointer;background:rgba(255,255,255,.86);animation:voPeek .28s ease-out;transition:opacity .75s ease;}
+html body.neo:not(.holo) #viewVOffice .vo-chatbox.peek:not(.open){background:rgba(15,23,42,.84);}
+html body #viewVOffice .vo-chatbox.peek.bye:not(.open){opacity:0;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) :is(.vo-chd,.vo-cnote,.vo-cfrm,.vo-cm:nth-last-child(n+4)){display:none!important;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) .vo-cfeed{overflow:hidden;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) .vo-cm p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;}
+html body #viewVOffice .vo-chatbox.peek:not(.open)::after{content:"คลิกเพื่อตอบ";padding:0 10px 6px;font-size:12px;color:#475569;text-align:right;}
+html body.neo:not(.holo) #viewVOffice .vo-chatbox.peek:not(.open)::after{color:#cbd5e1;}
+@keyframes voPeek{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html body #viewVOffice .vo-chatbox.peek:not(.open){animation:none;transition:none;}}
+/* phone: beside the list of lines there is no room at the top edge, and the stick stands where the chat box is */
+@media (max-width:768px) and (min-height:481px){
+html body #viewVOffice .vo-quiet{left:auto;right:8px;top:50px;transform:none;min-height:44px!important;}
+html body #viewVOffice .vo-chatbox.peek:not(.open){top:100px;bottom:auto!important;left:8px;width:236px;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) .vo-cm:nth-last-child(n+3){display:none!important;}
+}
+@media (max-height:480px){
+html body #viewVOffice .vo-chatbox.peek:not(.open){top:46px;bottom:auto!important;left:8px;width:236px;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) .vo-cm:nth-last-child(n+3){display:none!important;}
+}
+
+/* ===== v313: the menu in groups ===== */
+html body #viewVOffice .vo-pop.vo-menu{width:392px;padding:0;overflow:hidden;}
+html body #viewVOffice .vo-pop.vo-menu.open{display:flex;}
+html body #viewVOffice .vo-menu .vo-mtabs{flex:0 0 84px;display:flex;flex-direction:column;gap:4px;padding:8px 6px;box-sizing:border-box;overflow:auto;background:#eef2ff;border-right:1px solid #c7d2fe;}
+html body #viewVOffice .vo-menu .vo-mtabs button{position:relative;display:flex!important;flex:0 0 auto;flex-direction:column;align-items:center;justify-content:center;gap:1px;width:100%!important;min-height:54px!important;height:auto!important;margin:0!important;padding:4px 2px!important;border:0!important;border-radius:12px!important;background:transparent!important;color:#334155!important;font-family:inherit;font-size:13px!important;font-weight:700;line-height:1.3;box-shadow:none!important;cursor:pointer;}
+html body #viewVOffice .vo-menu .vo-mtabs i{font-style:normal;font-size:21px;line-height:25px;}
+html body #viewVOffice .vo-menu .vo-mtabs button:hover{background:#dbe3ff!important;}
+html body #viewVOffice .vo-menu .vo-mtabs button.on{background:#4338ca!important;color:#fff!important;}
+html body #viewVOffice .vo-menu .vo-mtabs button.dot::after{content:"";position:absolute;top:5px;right:12px;width:11px;height:11px;border-radius:50%;background:#dc2626;border:2px solid #fff;}
+html body #viewVOffice .vo-menu .vo-mbody{flex:1 1 auto;min-width:0;min-height:372px;padding:12px;box-sizing:border-box;overflow:auto;}
+html body #viewVOffice .vo-menu .vo-mgrp{display:none;margin:0;padding:0;}
+html body #viewVOffice .vo-menu .vo-mgrp.on{display:block;}
+html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] h4{margin:0 0 8px;font-size:15px;color:#1e293b;}
+html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] .vo-tiles button{flex-direction:column;gap:2px!important;min-height:74px!important;padding:6px 4px!important;white-space:normal;line-height:1.3;}
+html body #viewVOffice .vo-menu .vo-tiles i{font-style:normal;font-size:25px;line-height:30px;}
+html body #viewVOffice .vo-menu .vo-one{grid-template-columns:minmax(0,1fr);}
+html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] .vo-pgrid:not(.vo-tiles) button{min-height:42px!important;padding:4px 10px!important;}
+html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] :is(.vo-sndbtn,.vo-musbtn,.vo-voicebtn,.vo-ambbtn,.vo-vrbtn).on{background:#e0e7ff!important;border-color:#a5b4fc!important;color:#312e81!important;}
+html body #viewVOffice .vo-menu .vo-mlab{margin:12px 0 4px;font-size:13px;font-weight:700;color:#475569;}
+html body #viewVOffice .vo-menu .vo-seas{margin:0!important;}
+html body #viewVOffice .vo-menu .vo-mixes{margin-top:10px;}
+html body #viewVOffice .vo-menu .vo-mixes .vo-mlab{margin:2px 0 -4px;}
+html body #viewVOffice .vo-menu .vo-mix{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] .vo-pgrid .vo-mix button{flex:0 0 40px;width:40px!important;min-height:36px!important;padding:0!important;font-size:20px!important;line-height:1;}
+html body #viewVOffice .vo-menu .vo-mix output{flex:0 0 40px;font-size:13px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;}
+html body #viewVOffice .vo-menu .vo-mix input[type="range"]{-webkit-appearance:none;appearance:none;flex:1 1 auto;min-width:0;width:auto!important;height:28px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer;}
+html body #viewVOffice .vo-menu .vo-mix input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(to right,#4f46e5 var(--p),#cbd5e1 var(--p));}
+html body #viewVOffice .vo-menu .vo-mix input::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-6px;border-radius:50%;border:3px solid #fff;background:#4338ca;box-shadow:0 1px 4px rgba(15,23,42,.45);}
+html body #viewVOffice .vo-menu .vo-mix input::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(to right,#4f46e5 var(--p),#cbd5e1 var(--p));}
+html body #viewVOffice .vo-menu .vo-mix input::-moz-range-thumb{width:16px;height:16px;border-radius:50%;border:3px solid #fff;background:#4338ca;}
+html body #viewVOffice .vo-menu :is(input,button):focus-visible{outline:3px solid #0ea5e9!important;outline-offset:1px;}
+html body.neo:not(.holo) #viewVOffice .vo-menu .vo-mtabs{background:#111a33;border-color:#334155;}
+html body.neo:not(.holo) #viewVOffice .vo-menu .vo-mtabs button{color:#cbd5e1!important;}
+html body.neo:not(.holo) #viewVOffice .vo-menu .vo-mtabs button:hover{background:#1e293b!important;}
+html body.neo:not(.holo) #viewVOffice .vo-menu .vo-mtabs button.on{background:#4f46e5!important;color:#fff!important;}
+html body.neo:not(.holo) #viewVOffice .vo-pop.vo-menu[data-pop="menu"] h4{color:#e2e8f0;}
+html body.neo:not(.holo) #viewVOffice .vo-menu .vo-mlab{color:#cbd5e1;}
+html body.neo:not(.holo) #viewVOffice .vo-pop.vo-menu[data-pop="menu"] :is(.vo-sndbtn,.vo-musbtn,.vo-voicebtn,.vo-ambbtn,.vo-vrbtn).on{background:#312e81!important;border-color:#6366f1!important;color:#e0e7ff!important;}
+@media (max-width:480px){html body #viewVOffice .vo-pop.vo-menu{width:auto;left:8px;right:8px;max-width:none;}html body #viewVOffice .vo-menu .vo-mtabs{flex-basis:74px;}}
+@media (hover:none){html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] .vo-pgrid .vo-mix button{flex-basis:44px;width:44px!important;min-height:44px!important;}html body #viewVOffice .vo-pop.vo-menu[data-pop="menu"] .vo-pgrid:not(.vo-tiles) button{min-height:44px!important;}}
+@media (max-height:480px){html body #viewVOffice .vo-menu .vo-mbody{min-height:0;}html body #viewVOffice .vo-menu .vo-mtabs button{min-height:44px!important;}html body #viewVOffice .vo-menu .vo-mtabs i{font-size:16px;line-height:19px;}}
+/* v315: cancel a walk, the wheel of gestures, back to the desk, what is worn */
+html body #viewVOffice .vo-guide.walk [data-vo-guide="open"]{display:none;}
+html body #viewVOffice .vo-guide.walk [data-vo-guide="stop"]{background:#fff!important;color:#1d4ed8!important;}
+html body #viewVOffice .vo-dock .vo-homeb{right:144px;bottom:146px;}
+html body #viewVOffice .vo-dock .vo-homeb[hidden],html body #viewVOffice .vo-dock.sit .vo-homeb{display:none!important;}
+html body #viewVOffice .vo-wheel{position:absolute;inset:0;z-index:40;background:rgba(15,23,42,.28);cursor:default;touch-action:none;}
+html body #viewVOffice .vo-whl{position:absolute;box-sizing:border-box;border:1px solid #c7d2fe;border-radius:50%;background:rgba(255,255,255,.96);box-shadow:0 18px 44px rgba(15,23,42,.38);}
+html body #viewVOffice .vo-whl p{position:absolute;left:50%;top:50%;width:112px;margin:0;transform:translate(-50%,-50%);text-align:center;font-size:14px;font-weight:700;line-height:1.35;color:#1e293b;}
+html body #viewVOffice .vo-whl span{position:absolute;width:66px;height:58px;box-sizing:border-box;margin:-29px 0 0 -33px;padding:4px 0 0;border-radius:14px;text-align:center;font-size:13px;font-weight:600;line-height:17px;color:#334155;white-space:nowrap;}
+html body #viewVOffice .vo-whl i{display:block;font-style:normal;font-size:24px;line-height:32px;}
+html body #viewVOffice .vo-whl span.on{background:#4f46e5;color:#fff;}
+html body #viewVOffice .vo-dr-act button:disabled{opacity:.45;cursor:default;}
+html body #viewVOffice .vo-dr-worn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0 0 14px;}
+html body #viewVOffice .vo-dr-worn button{display:grid!important;grid-template-columns:24px minmax(0,1fr);align-items:center;column-gap:5px;width:auto!important;height:46px!important;min-width:0!important;min-height:46px!important;margin:0!important;padding:3px 7px!important;border:1px solid #c7d2fe!important;border-radius:10px!important;background:#eef2ff!important;box-shadow:none!important;color:#1e293b!important;text-align:left;cursor:pointer;}
+html body #viewVOffice .vo-dr-worn button:hover{border-color:#6366f1!important;}
+html body #viewVOffice .vo-dr-worn i{grid-row:1/3;font-style:normal;font-size:18px;line-height:1;text-align:center;}
+html body #viewVOffice .vo-dr-worn small{font-size:12px;line-height:16px;color:#475569;}
+html body #viewVOffice .vo-dr-worn b{overflow:hidden;font-size:13px;line-height:18px;text-overflow:ellipsis;white-space:nowrap;}
+html body #viewVOffice .vo-dr-worn button:focus-visible{outline:3px solid #0ea5e9!important;outline-offset:2px;}
+html body.neo:not(.holo) #viewVOffice .vo-whl{background:rgba(15,23,42,.96);border-color:#4f46e5;}
+html body.neo:not(.holo) #viewVOffice .vo-whl p{color:#f1f5f9;}
+html body.neo:not(.holo) #viewVOffice .vo-whl span{color:#e2e8f0;}
+html body.neo:not(.holo) #viewVOffice .vo-whl span.on{color:#fff;}
+html body.neo:not(.holo) #viewVOffice .vo-dr-worn button{background:#1e1b4b!important;border-color:#4f46e5!important;color:#f1f5f9!important;}
+html body.neo:not(.holo) #viewVOffice .vo-dr-worn small{color:#c7d2fe;}
+@media (max-width:768px){html body #viewVOffice .vo-dr-worn{display:flex;overflow-x:auto;padding:0 0 4px;}html body #viewVOffice .vo-dr-worn button{flex:0 0 118px;}}
+@media (hover:none){html body #viewVOffice .vo-guide.walk [data-vo-guide="stop"]{height:44px!important;min-height:44px!important;padding:0 16px!important;}}
+@media (max-width:768px){html body #viewVOffice .vo-guide.walk.show~.vo-prox.show{bottom:274px!important;}}
+/* a phone on its side: the way to cancel stands at the very top, the note about the zone below it */
+@media (max-height:480px) and (orientation:landscape){html body.vo-on #viewVOffice .vo-guide.walk{top:6px;bottom:auto;z-index:8;}html body.vo-on #viewVOffice .vo-stage:has(.vo-guide.walk.show) .vo-zhud{top:66px!important;}}
+/* v316: the bell, all alerts, announcements, @name */
+html body .qe225-nav [data-go="menu"]{position:relative;}
+html body .qe225-nav .vn-mb{position:absolute;top:2px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#dc2626;color:#fff;font-size:11px;font-style:normal;font-weight:800;line-height:18px;text-align:center;}
+html body .qe225-nav .vn-mb[hidden]{display:none;}
+html body #vnBell em{background:#dc2626;color:#fff;font-style:normal;}
+html body #viewVOffice .vo-bell em{display:inline-block;min-width:20px;height:20px;margin:0 0 0 4px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-style:normal;font-weight:800;line-height:20px;text-align:center;}
+html body #viewVOffice .vo-bell em[hidden]{display:none;}
+html body #voNotify .vn-err{color:#b91c1c;font-weight:700;}
+html body #voNotify button:disabled{opacity:.5;cursor:default;}
+html body.neo:not(.holo) #voNotify .vn-err{color:#fca5a5;}
+html body #voInbox{--bg:#fff;--ink:#1e293b;--mu:#475569;--ln:#cbd5e1;--so:#f1f5f9;--hi:#eef2ff;--pr:#4f46e5;position:fixed;inset:0;margin:auto;width:min(460px,calc(100vw - 24px));max-width:none;height:fit-content;max-height:min(640px,calc(100dvh - 24px));box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:0 16px 16px;border:1px solid var(--ln);border-radius:16px;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.45;box-shadow:0 24px 64px rgba(15,23,42,.4);outline:none;}
+html body #voInbox:not([open]){display:none;}
+html body #voInbox::backdrop{background:rgba(15,23,42,.45);}
+html body.neo:not(.holo) #voInbox{--bg:#0f172a;--ink:#f1f5f9;--mu:#cbd5e1;--ln:#475569;--so:#1e293b;--hi:#1e1b4b;--pr:#6366f1;}
+html body #voInbox header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;margin:0 -16px 8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--ln);background:var(--bg);}
+html body #voInbox h2{margin:0;font-size:17px;font-weight:800;color:var(--ink);}
+html body #voInbox h3{margin:8px 0 6px;font-size:14px;font-weight:800;color:var(--ink);}
+html body #voInbox ul{list-style:none;margin:0;padding:0;}
+html body #voInbox li{margin:0 0 6px;}
+html body #voInbox small{display:block;font-size:12px;color:var(--mu);}
+html body #voInbox button{width:auto!important;min-width:0!important;height:auto!important;min-height:36px!important;margin:0!important;padding:5px 12px!important;border:1px solid var(--ln)!important;border-radius:10px!important;background:var(--bg)!important;box-shadow:none!important;color:var(--ink)!important;font:inherit;font-size:13px!important;font-weight:700;cursor:pointer;}
+html body #voInbox button:hover{border-color:var(--pr)!important;}
+html body #voInbox button:disabled{opacity:.5;cursor:default;}
+html body #voInbox button.pri{border-color:var(--pr)!important;background:var(--pr)!important;color:#fff!important;}
+html body #voInbox button.bad{border-color:#b91c1c!important;background:#b91c1c!important;color:#fff!important;}
+html body #voInbox button.vb-x{min-width:36px!important;padding:0!important;border-color:transparent!important;}
+html body #voInbox :is(button,input,textarea):focus-visible{outline:3px solid #0ea5e9!important;outline-offset:1px;}
+html body #voInbox .vb-an{padding:10px 12px;border:1px solid var(--pr);border-radius:12px;background:var(--hi);}
+html body #voInbox .vb-an p{margin:2px 0;font-size:14px;color:var(--ink);overflow-wrap:anywhere;}
+html body #voInbox .vb-r{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0;}
+html body #voInbox .vb-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px;}
+html body #voInbox .vb-tabs [aria-pressed="true"]{border-color:var(--pr)!important;background:var(--hi)!important;}
+html body #voInbox .vb-all{margin-left:auto!important;}
+html body #voInbox li:not(.vb-an){display:flex;align-items:center;gap:6px;}
+html body #voInbox button.vb-it{flex:1;display:flex;align-items:flex-start;gap:10px;min-width:0!important;padding:8px 10px!important;border-color:transparent!important;background:var(--so)!important;text-align:left;font-weight:400;white-space:normal;}
+html body #voInbox .nw button.vb-it{background:var(--hi)!important;border-color:var(--pr)!important;}
+html body #voInbox .vb-it i{flex:none;font-size:18px;font-style:normal;line-height:20px;}
+html body #voInbox .vb-it span{min-width:0;overflow-wrap:anywhere;}
+html body #voInbox .vb-it b{display:block;font-size:13px;}
+html body #voInbox .vb-it em{display:block;font-size:13px;font-style:normal;color:var(--ink);}
+html body #voInbox .vb-0{margin:16px 0;text-align:center;color:var(--mu);}
+html body #voInbox .vb-err{margin:6px 0 0;font-weight:700;color:#b91c1c;}
+html body #voInbox .vb-err:empty{display:none;}
+html body.neo:not(.holo) #voInbox .vb-err{color:#fca5a5;}
+html body #voInbox .vb-warn{margin:10px 0 0;font-size:13px;color:var(--mu);}
+html body #voInbox form{margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;}
+html body #voInbox form label{display:block;margin:8px 0 0;font-size:13px;font-weight:700;color:var(--ink);}
+html body #voInbox .vb-n{float:right;font-size:12px;font-weight:400;color:var(--mu);}
+html body #voInbox :is(textarea,input[type="datetime-local"]){display:block;width:100%!important;min-width:0;box-sizing:border-box;margin:4px 0 0!important;padding:8px 10px!important;border:1px solid var(--ln)!important;border-radius:10px!important;background:var(--bg)!important;color:var(--ink)!important;font:inherit;font-size:16px!important;font-weight:400;resize:vertical;}
+html body.neo:not(.holo) #voInbox input{color-scheme:dark;}
+html body #voInbox .vb-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));column-gap:10px;}
+html body #voInbox fieldset{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0;padding:6px 10px 8px;border:1px solid var(--ln);border-radius:10px;}
+html body #voInbox legend{padding:0 4px;line-height:1.7;font-size:13px;font-weight:700;color:var(--ink);}
+html body #voInbox .vb-c{display:inline-flex!important;align-items:center;gap:6px;min-height:32px;margin:0!important;}
+html body #voInbox .vb-c input{width:18px;height:18px;margin:0;accent-color:var(--pr);}
+html body #viewVOffice .vo-at{flex:none;margin:0 8px 4px;overflow:hidden;border:1px solid #6366f1;border-radius:10px;background:#fff;color:#1e293b;}
+html body #viewVOffice .vo-at[hidden]{display:none;}
+html body #viewVOffice .vo-at [role="option"]{padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer;}
+html body #viewVOffice .vo-at [aria-selected="true"]{background:#4f46e5;color:#fff;}
+html body.neo:not(.holo) #viewVOffice .vo-at{background:#0f172a;color:#f1f5f9;}
+html body #viewVOffice .vo-cm mark{padding:0 3px;border-radius:5px;background:#e0e7ff;color:#3730a3;font-weight:700;}
+html body #viewVOffice .vo-cm.hit{border-color:#ca8a04;background:#fef9c3;}
+html body.neo:not(.holo) #viewVOffice .vo-cm mark{background:#3730a3;color:#e0e7ff;}
+html body.neo:not(.holo) #viewVOffice .vo-cm.hit{border-color:#facc15;background:#422006;}
+html body #viewVOffice .vo-chatbox.peek:not(.open) .vo-at{display:none!important;}
+@media (max-width:768px){html body #viewVOffice .vo-topbtns{grid-template-columns:repeat(6,auto)!important;}html body #voInbox button{min-height:44px!important;}html body #viewVOffice .vo-at [role="option"]{padding:11px 10px;}}
+/* v317: away */
+html body #viewVOffice .vo-rav.away{opacity:.72;}
+html body #viewVOffice .vo-rav.away .vo-rdot{background:#fbbf24!important;}
+html body #viewVOffice .vo-awn{display:block;margin-top:4px;font-size:12px;color:#475569;}
+html body.neo:not(.holo) #viewVOffice .vo-awn{color:#cbd5e1;}
+/* v317: book corner, TV, karaoke, games */
+html body #viewVOffice .vo-fun{display:flex;flex-direction:column;gap:10px;}
+html body #viewVOffice .vo-fun button{min-height:48px;font-size:15px;}
+html body #viewVOffice .vo-yt{display:flex;gap:8px;margin:12px 0;padding:0;border:0;background:none;box-shadow:none;}
+html body #viewVOffice .vo-yt input{flex:1;min-width:0;min-height:44px;padding:0 12px;font-size:16px;border:1px solid #94a3b8;border-radius:10px;background:#fff;color:#0f172a;}
+html body #viewVOffice .vo-yt button{min-height:44px;white-space:nowrap;}
+html body #viewVOffice .vo-tv{padding:4px 14px 14px;border-radius:14px;background:linear-gradient(160deg,#0b1020,#1e1b4b);}
+html body #viewVOffice .vo-apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;}
+html body #viewVOffice .vo-apps button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:88px;padding:8px 4px;border:2px solid transparent;border-radius:12px;background:var(--ac);color:#fff;cursor:pointer;}
+html body #viewVOffice .vo-apps button:hover,html body #viewVOffice .vo-apps button:focus-visible{border-color:#fff;outline:none;}
+html body #viewVOffice .vo-apps i{font:800 26px/1.1 "Segoe UI",sans-serif;color:#fff;}
+html body #viewVOffice .vo-apps span{font-size:13px;font-weight:700;color:#fff;}
+html body #viewVOffice .vo-lk{padding:6px 2px;border:0;background:none;color:#4338ca;font-weight:700;text-decoration:underline;cursor:pointer;}
+html body.neo:not(.holo) #viewVOffice .vo-lk{color:#c7d2fe;}
+html body #viewVOffice .vo-gtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;}
+html body #viewVOffice .vo-gtabs button{flex:1 0 auto;min-height:44px;padding:0 12px;border:1px solid #c7d2fe;border-radius:10px;background:#eef2ff;color:#312e81;font-weight:800;cursor:pointer;}
+html body #viewVOffice .vo-gtabs button[aria-pressed="true"]{background:#4f46e5;border-color:#4f46e5;color:#fff;}
+html body #viewVOffice .vo-gcv{display:block;width:100%;max-width:min(100%,calc((100dvh - 290px)*1.6));aspect-ratio:8/5;margin:0 auto;border-radius:12px;background:#0f172a;touch-action:none;cursor:pointer;}
+html body #viewVOffice .vo-gcv:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px;}
+html body #viewVOffice .vo-gpad{display:flex;justify-content:center;gap:10px;margin-top:10px;}
+html body #viewVOffice .vo-gpad button{min-width:64px;min-height:52px;border:1px solid #94a3b8;border-radius:12px;background:#f1f5f9;color:#0f172a;font-size:20px;font-weight:800;touch-action:none;user-select:none;-webkit-user-select:none;}
+html body #viewVOffice .vo-gsay{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0;}
+@media (max-height:480px){html body #viewVOffice .vo-gcv{max-width:min(100%,calc((100dvh - 170px)*1.6));}html body #viewVOffice .vo-gpad{margin-top:6px;}html body #viewVOffice .vo-gpad button{min-height:44px;}}
+/* ---------- v319: films and karaoke together. The player lies behind the canvas; "tv" is on the stage only while a clip is shown */
+html body #viewVOffice .vo-stage.tv{isolation:isolate;background:#0b1020;}
+html body #viewVOffice .vo-stage.tv .vo-cv{background:none;}
+html body #viewVOffice .vo-tvf{position:absolute;left:0;top:0;z-index:-1;width:1280px;height:720px;transform-origin:0 0;background:#000;overflow:hidden;pointer-events:none;visibility:hidden;}
+html body #viewVOffice .vo-tvf iframe{display:block;width:1280px;height:720px;border:0;}
+html body #viewVOffice .vo-tvf.big{z-index:9;pointer-events:auto;box-shadow:0 0 0 6px #0b1020,0 30px 90px rgba(0,0,0,.6);}
+html body #viewVOffice .vo-tvbar{position:absolute;left:50%;bottom:172px;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:6px;box-sizing:border-box;width:max-content;max-width:calc(100% - 16px);padding:6px 8px 6px 14px;border-radius:16px;background:rgba(11,16,32,.92);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.3);}
+html body.vo-fs #viewVOffice .vo-tvbar{bottom:132px;}
+html body #viewVOffice .vo-stage.tvbig .vo-tvbar{z-index:10;}
+html body #viewVOffice .vo-tvbar .vo-tvt{flex:none;min-width:0;display:flex;flex-direction:column;margin-right:6px;font-size:14px;line-height:1.35;}
+html body #viewVOffice .vo-tvbar b{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#fff;}
+html body #viewVOffice .vo-tvbar small{font-size:12.5px;color:#cbd5e1;white-space:nowrap;}
+html body #viewVOffice .vo-tvbar .vo-tvc{font-style:normal;font-variant-numeric:tabular-nums;}
+html body #viewVOffice .vo-tvbar button{flex:none;width:auto;min-width:40px;height:40px;min-height:40px;padding:0 10px;border:0;border-radius:10px;background:#334155;color:#fff;font:700 14px/1 "Segoe UI","Leelawadee UI",sans-serif;cursor:pointer;}
+html body #viewVOffice .vo-tvbar button:hover{background:#475569;}
+html body #viewVOffice .vo-tvbar button:focus-visible{outline:3px solid #a5b4fc;outline-offset:1px;}
+html body #viewVOffice .vo-tvon{margin:0 0 10px;padding:12px;border-radius:12px;background:#111a33;color:#fff;}
+html body #viewVOffice .vo-tvon p{margin:0 0 10px;color:#fff;}
+html body #viewVOffice .vo-tvon p b{display:block;font-size:15px;color:#fff;overflow-wrap:anywhere;}
+html body #viewVOffice .vo-tvon small{display:block;font-size:12.5px;color:#cbd5e1;}
+html body #viewVOffice .vo-tvbtns{display:flex;flex-wrap:wrap;gap:8px;}
+html body #viewVOffice .vo-tvon button{width:auto;min-height:44px;padding:0 14px;border:0;border-radius:10px;background:#334155;color:#fff;font-size:14px;font-weight:700;cursor:pointer;}
+html body #viewVOffice .vo-tvon button:hover{background:#475569;}
+html body #viewVOffice .vo-tvon button:disabled{opacity:.35;cursor:default;}
+html body #viewVOffice .vo-tvon .vo-tvh.q{margin-top:14px;}
+html body #viewVOffice .vo-tvon p.e{margin:0;font-size:14px;color:#cbd5e1;}
+html body #viewVOffice .vo-tvon .now{display:flex;gap:10px;margin:0 0 10px;}
+html body #viewVOffice .vo-tvon .now p{flex:1;min-width:0;margin:0;}
+html body #viewVOffice .vo-tvon img.th{flex:0 0 72px;width:72px;height:41px;border-radius:6px;object-fit:cover;background:#1b2544;}
+html body #viewVOffice .vo-tvq{margin:0;padding:0;list-style:none;counter-reset:q;}
+html body #viewVOffice .vo-tvq li{display:grid;grid-template-columns:20px 72px minmax(0,1fr);align-items:center;gap:4px 8px;padding:8px 0;border-top:1px solid #334155;counter-increment:q;color:#fff;}
+html body #viewVOffice .vo-tvq li::before{content:counter(q);font-weight:800;color:#fde047;}
+html body #viewVOffice .vo-tvq li span{min-width:0;overflow-wrap:anywhere;font-size:14px;line-height:1.4;}
+html body #viewVOffice .vo-tvq li .b{grid-column:2/-1;display:flex;gap:6px;}
+html body #viewVOffice .vo-tvq li .b button{flex:1;min-width:44px;min-height:40px;padding:0;}
+html body #viewVOffice .vo-tvsing{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start;}
+html body #viewVOffice .vo-tvsing .f{grid-column:1;grid-row:1;min-width:0;}
+html body #viewVOffice .vo-tvsing .vo-tvnow{grid-column:2;grid-row:1;position:sticky;top:62px;}
+html body #viewVOffice .vo-tvsing .vo-tvon{margin:12px 0 0;max-height:calc(100vh - 190px);overflow-y:auto;box-sizing:border-box;}
+html body #viewVOffice .vo-tvside{position:absolute;right:8px;top:8px;bottom:8px;z-index:10;width:312px;overflow-y:auto;border-radius:14px;background:#111a33;}
+html body #viewVOffice .vo-tvside .vo-tvon{margin:0;}
+html body #viewVOffice .vo-tvbar small.nx{max-width:300px;overflow:hidden;text-overflow:ellipsis;color:#fde047;}
+@media (max-width:860px){html body #viewVOffice .vo-tvsing{display:block;}html body #viewVOffice .vo-tvsing .vo-tvnow{position:static;}html body #viewVOffice .vo-tvsing .vo-tvon{max-height:none;margin:12px 0;}html body #viewVOffice .vo-tvsing .vo-tvq{max-height:200px;overflow-y:auto;}}
+html body #viewVOffice .vo-tver{margin:-6px 0 8px;font-size:13.5px;font-weight:700;color:#b91c1c;}
+html body #viewVOffice .vo-tver:empty{display:none;}
+html body #viewVOffice .vo-tv .vo-tver,html body.neo:not(.holo) #viewVOffice .vo-tver{color:#fecaca;}
+html body #viewVOffice .vo-tvl{margin:0 0 12px;}
+html body #viewVOffice .vo-tvl .vo-tver{margin:0 0 8px;}
+html body #viewVOffice .vo-tvh{margin:0 0 6px;font-size:13.5px;font-weight:700;color:#cbd5e1;}
+html body #viewVOffice .vo-tvh i.yt{display:inline-block;width:26px;height:18px;margin-right:4px;border-radius:5px;background:#dc2626;color:#fff;font:700 10px/18px "Segoe UI",sans-serif;text-align:center;vertical-align:1px;}
+html body #viewVOffice .vo-tvi{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px;}
+html body #viewVOffice .vo-tvi button{width:auto;min-height:44px;padding:0 14px;border:1px solid #64748b;border-radius:22px;background:#1b2544;color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
+html body #viewVOffice .vo-tvi button:hover,html body #viewVOffice .vo-tvi button:focus-visible{background:#35427a;border-color:#fff;outline:none;}
+html body #viewVOffice .vo-modal:has(.vo-tvl){padding:12px;}
+html body #viewVOffice .vo-modal:has(.vo-tvl) .vo-mcard{box-sizing:border-box;width:100%;max-width:1400px;height:100%;max-height:100%;padding:0 12px 12px;}
+html body #viewVOffice .vo-modal:has(.vo-tvl) .vo-mhd{position:sticky;top:0;z-index:3;margin:0 -12px;padding:10px 14px;background:var(--vo-mbg,#fff);}
+html body #viewVOffice .vo-tvr{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px 14px;margin:0;padding:3px;list-style:none;}
+html body #viewVOffice .vo-tvr button{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;width:100%;height:100%;margin:0;padding:0 0 6px;border:0;border-radius:12px;background:none;color:#fff;text-align:left;cursor:pointer;}
+html body #viewVOffice .vo-tvr button:hover,html body #viewVOffice .vo-tvr button:focus-visible{background:#26325c;outline:3px solid #f472b6;outline-offset:0;}
+html body #viewVOffice .vo-tvr .pic{position:relative;display:block;aspect-ratio:16/9;margin:0 0 6px;border-radius:12px;background:#1b2544;overflow:hidden;}
+html body #viewVOffice .vo-tvr .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+html body #viewVOffice .vo-tvr .pic i{position:absolute;inset:0;display:grid;place-items:center;color:#cbd5e1;font:800 26px/1 "Segoe UI",sans-serif;}
+html body #viewVOffice .vo-tvr .pic u{position:absolute;right:6px;bottom:6px;padding:1px 6px;border-radius:6px;background:rgba(0,0,0,.82);color:#fff;font-size:12.5px;font-weight:700;text-decoration:none;font-variant-numeric:tabular-nums;}
+html body #viewVOffice .vo-tvr .pic em{position:absolute;left:6px;top:6px;padding:2px 8px;border-radius:12px;background:#be185d;color:#fff;font-size:12.5px;font-style:normal;font-weight:700;}
+html body #viewVOffice .vo-tvr span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;padding:0 6px;font-size:14px;font-weight:700;line-height:1.45;color:#fff;overflow-wrap:anywhere;}
+html body #viewVOffice .vo-tvr small{display:block;padding:0 6px;font-size:12.5px;font-weight:400;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+@media (max-width:640px){html body #viewVOffice .vo-modal:has(.vo-tvl){padding:4px;}html body #viewVOffice .vo-tvr{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px;}html body #viewVOffice .vo-tvi{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}html body #viewVOffice .vo-tvi button{flex:0 0 auto;}}
+html body #viewVOffice .vo-tvyt{width:auto;min-height:40px;margin:0 0 10px;padding:0 12px;border:1px solid #64748b;border-radius:10px;background:none;color:#fff;font-size:14px;cursor:pointer;}
+html body #viewVOffice .vo-tv .vo-mut{color:#cbd5e1;}
+html body #viewVOffice .vo-tv+.vo-fun{margin-top:12px;}
+html body #viewVOffice .vo-menu .vo-mixes{margin-top:6px;}
+html body #viewVOffice .vo-menu .vo-mix{margin-bottom:3px;}
+@media (max-width:640px),(max-height:480px){
+  html body #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar,html body.vo-fs #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar{top:92px;bottom:auto;}
+  html body #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar [data-tv="back"],html body #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar [data-tv="fwd"]{display:none;}
+}
+@media (max-height:480px){html body #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar,html body.vo-fs #viewVOffice .vo-stage:not(.tvbig) .vo-tvbar{top:46px;}html body #viewVOffice .vo-tvbar b{max-width:200px;}}
+@media (max-width:640px){
+  html body #viewVOffice .vo-yt:has(input[enterkeyhint]){flex-wrap:wrap;}
+  html body #viewVOffice .vo-yt:has(input[enterkeyhint]) input,html body #viewVOffice .vo-yt:has(input[enterkeyhint]) button{flex:1 1 100%;}
+}
+@media (max-width:640px){html body #viewVOffice .vo-tvbar:has([data-tv=next]) [data-tv=back],html body #viewVOffice .vo-tvbar:has([data-tv=next]) [data-tv=fwd]{display:none;}}
+@media (max-width:860px){
+  html body #viewVOffice .vo-tvbar{width:calc(100% - 16px);flex-wrap:wrap;justify-content:center;padding:6px;}
+  html body #viewVOffice .vo-tvbar .vo-tvt{flex:1 0 100%;margin:0 6px;}
+  html body #viewVOffice .vo-tvbar b{max-width:100%;}
+}
+/* v319: the window of a line is a wide screen: state, then numbers, then details */
+html body #viewVOffice .vo-modal:has(.vo-lhero){padding:12px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-mcard{box-sizing:border-box;width:100%;max-width:1280px;max-height:100%;}
+html body #viewVOffice .vo-lhero{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin:0 0 10px;padding:14px 18px;text-align:left;}
+html body #viewVOffice .vo-lhero .st{padding:10px 18px;border-radius:12px;background:#fff;color:#0f172a;font-size:22px;font-weight:800;line-height:1.3;}
+html body #viewVOffice .vo-lhero .nm{flex:1;min-width:220px;}
+html body #viewVOffice .vo-lhero h4{margin:0;font-size:30px;line-height:1.25;font-weight:800;}
+html body #viewVOffice .vo-lhero h4 span{font-size:20px;font-weight:600;}
+html body #viewVOffice .vo-lhero p{font-size:15px;}
+html body #viewVOffice .vo-lhero .vo-why{flex:1 1 100%;margin:0;font-size:17px;}
+html body #viewVOffice .vo-lwhen{margin:0 0 10px;padding:8px 14px;border-radius:10px;background:#dcfce7;color:#14532d;font-size:15px;font-weight:600;}
+html body #viewVOffice .vo-lwhen.old{background:#fef3c7;color:#78350f;}
+html body #viewVOffice .vo-lwhen b{color:inherit;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2{grid-template-columns:1fr 1fr 1.5fr;gap:12px;margin:0 0 12px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2>div{padding:12px 18px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 small{font-size:15px;color:#334155;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 b{font-size:44px;line-height:1.15;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 b i{font-size:24px;font-style:normal;font-weight:600;color:#475569;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 em{font-size:15px;color:#334155;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 .ok em{color:#166534;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 .ng em{color:#b91c1c;}
+html body #viewVOffice .vo-kp2 .bar{display:block;height:10px;margin:4px 0;border-radius:5px;background:#cbd5e1;overflow:hidden;}
+html body #viewVOffice .vo-kp2 .bar span{display:block;height:100%;border-radius:5px;background:#2563eb;}
+html body #viewVOffice .vo-lcols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-psec{border-top:0;padding-top:0;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-psec h5{margin:0 0 6px;font-size:17px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-lt :is(th,td){padding:7px 10px!important;font-size:15px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) :is(.vo-sure,.vo-tlist li,.vo-tlist b,.vo-flow button,.vo-flowsec p){font-size:15px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-flow button{min-height:40px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-sure{margin:0 0 10px;}
+html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-mut{font-size:14px;}
+@media (max-width:860px){html body #viewVOffice .vo-modal:has(.vo-lhero){padding:4px;}html body #viewVOffice .vo-lcols{grid-template-columns:minmax(0,1fr);}html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2{grid-template-columns:1fr 1fr;}html body #viewVOffice .vo-kp2 .made{grid-column:1/-1;}html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-kp2 b{font-size:34px;}html body #viewVOffice .vo-lhero h4{font-size:24px;}html body #viewVOffice .vo-lhero h4 span{font-size:16px;}html body #viewVOffice .vo-lhero .st{font-size:18px;padding:8px 14px;}html body #viewVOffice .vo-modal:has(.vo-lhero) .vo-lt :is(th,td){padding:7px 5px!important;font-size:14px;}}
